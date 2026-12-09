@@ -1,6 +1,4 @@
 
-
-```html
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -67,6 +65,11 @@
     .input,select,textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); outline:none; transition:border-color .15s,box-shadow .15s; }
     .input:focus,select:focus,textarea:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(200,109,68,.12); }
     textarea { resize:vertical; min-height:74px; }
+
+    .toggle-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--surface-soft); flex-wrap:wrap; }
+    .toggle-switch { display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px; font-weight:700; font-size:.84rem; transition:all .18s; }
+    .toggle-switch.on { background:var(--sage); color:#fff; }
+    .toggle-switch.off { background:#D7D0C6; color:var(--text); }
 
     /* SITIO PÚBLICO */
     .pub-header { position:sticky; top:0; z-index:40; background:rgba(250,247,242,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
@@ -337,7 +340,7 @@
               <span id="calcTariffSyncBadge" class="rule-pill">Tarifas actualizadas</span>
             </div>
             <h2 style="font-size:1.5rem; margin-bottom:6px;">Calcula el valor exacto según horario y traslados</h2>
-            <p class="muted" style="margin-bottom:14px;">Se computa por bloques de <strong>24 horas</strong>: siempre que se superen las 24 hs desde el horario de entrada, se cobra un día adicional.</p>
+            <p id="calcIntroRule" class="muted" style="margin-bottom:14px;">Ingresa fechas y horarios de entrada y salida para obtener tu presupuesto estimado.</p>
             <div class="form-grid">
               <div class="form-group"><label for="calcInDate">Fecha de entrada</label><input id="calcInDate" class="input" type="date" onchange="updatePublicCalculator()" /></div>
               <div class="form-group"><label for="calcInTime">Horario de entrada</label><input id="calcInTime" class="input" type="time" value="09:00" onchange="updatePublicCalculator()" /></div>
@@ -348,7 +351,7 @@
               <div class="form-group"><label class="checkbox-row" style="background:var(--surface); border:1px solid var(--border);"><input type="checkbox" id="calcNeedDropoff" onchange="updatePublicCalculator()" /><span>🏡 Traslado vuelta (<strong id="calcDropoffPriceTag">$ 5.000</strong>)</span></label></div>
             </div>
             <div class="calc-result">
-              <div class="summary-row"><span class="muted">Duración exacta:</span><strong id="calcHoursLabel">24 hs → 1 día</strong></div>
+              <div class="summary-row"><span class="muted">Duración calculada:</span><strong id="calcHoursLabel">24 hs → 1 día</strong></div>
               <div class="summary-row"><span class="muted">Valor diario por perro:</span><strong id="calcRateLabel">$ 15.000</strong></div>
               <div class="summary-row"><span class="muted">Subtotal estadía:</span><strong id="calcStaySubLabel">$ 15.000</strong></div>
               <div id="calcTransferSubRow" class="summary-row hidden"><span class="muted">Subtotal traslados:</span><strong id="calcTransferSubLabel">$ 0</strong></div>
@@ -378,7 +381,7 @@
               <div class="form-group"><label for="pbOutTime">Horario de salida *</label><input id="pbOutTime" class="input" type="time" value="09:00" required onchange="syncPublicFormDates()" /></div>
               <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedPickup" onchange="syncPublicFormDates()" /><span>🚐 Necesito traslado de ida</span></label></div>
               <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedDropoff" onchange="syncPublicFormDates()" /><span>🏡 Necesito traslado de vuelta</span></label></div>
-              <div class="form-group full"><label>Estimación según horarios (regla cada 24 hs)</label><div id="pbEstimatePreview" class="input" style="background:var(--surface-soft); font-weight:700; color:var(--primary-dark);">—</div></div>
+              <div class="form-group full"><label>Estimación según horarios</label><div id="pbEstimatePreview" class="input" style="background:var(--surface-soft); font-weight:700; color:var(--primary-dark);">—</div></div>
               <div class="form-group full"><label for="pbNotes">Observaciones</label><textarea id="pbNotes" placeholder="Dirección si necesitas traslado, alimento especial, medicación o cuidados..."></textarea></div>
               <div class="form-group full"><button type="submit" class="btn btn-wa btn-lg" style="width:100%;">💬 Enviar solicitud por WhatsApp</button></div>
             </form>
@@ -489,9 +492,9 @@
     const SUPABASE_URL = 'https://ojxsppywgbirstpwdefz.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_z0EHtO86RiadwUKdZTb7ZQ_-SFSE8hD';
     const WHATSAPP_NUMBER = '59897462055';
-    const FALLBACK_DAILY_RATE = 700;
-    const FALLBACK_PICKUP_COST = 350;
-    const FALLBACK_DROPOFF_COST = 350;
+    const FALLBACK_DAILY_RATE = 15000;
+    const FALLBACK_PICKUP_COST = 5000;
+    const FALLBACK_DROPOFF_COST = 5000;
 
     function cleanSupabaseUrl(raw) {
       if (!raw || raw.includes('TU_SUPABASE')) return '';
@@ -509,7 +512,7 @@
       { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
       { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
       { id: 'historial', label: 'Historial', short: 'Historial', icon: '📚', subtitle: 'Registro permanente de estadías' },
-      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas en Supabase (conectadas a la calculadora), clave y respaldos' }
+      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas, regla de 24 hs, contraseña y respaldos' }
     ];
 
     const BOOKING_STATUSES = ['Reservado', 'Confirmado', 'Ingresado a la guardería', 'Finalizado', 'Cancelado'];
@@ -528,15 +531,17 @@
     const addDays = (s, days) => { const dt = parseLocalDate(s); dt.setDate(dt.getDate()+days); return formatDateStr(dt); };
     const money = (v) => '$ ' + Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits:0, maximumFractionDigits:2 });
 
-    function calcStayHoursAndDays(inDateStr, inTimeStr, outDateStr, outTimeStr) {
+    function calcStayHoursAndDays(inDateStr, inTimeStr, outDateStr, outTimeStr, chargeExtra = appState.settings.chargeExtraDayAfter24h) {
       if (!inDateStr || !outDateStr) return { days:1, totalHours:24, fullDays:1, extraHours:0, invalidRange:false };
       const [iy,im,id] = inDateStr.split('-').map(Number), [ih,imin] = (inTimeStr || '09:00').split(':').map(Number);
       const [oy,om,od] = outDateStr.split('-').map(Number), [oh,omin] = (outTimeStr || '09:00').split(':').map(Number);
       const diffMs = Date.UTC(oy,om-1,od,oh||0,omin||0) - Date.UTC(iy,im-1,id,ih||0,imin||0);
       if (diffMs < 0) return { days:1, totalHours:0, fullDays:0, extraHours:0, invalidRange:true };
       if (diffMs === 0) return { days:1, totalHours:0, fullDays:0, extraHours:0, invalidRange:false };
-      const totalHours = diffMs / 3600000, days = Math.max(1, Math.ceil(diffMs / 86400000)), fullDays = Math.floor(totalHours / 24);
-      return { days, totalHours:Math.round(totalHours*10)/10, fullDays, extraHours:Math.round((totalHours-fullDays*24)*10)/10, invalidRange:false };
+      const totalHours = diffMs / 3600000, fullDays = Math.floor(totalHours / 24), extraHours = Math.round((totalHours - fullDays * 24) * 10) / 10;
+      const calendarDays = Math.max(1, Math.round((Date.UTC(oy,om-1,od) - Date.UTC(iy,im-1,id)) / 86400000));
+      const days = chargeExtra ? Math.max(1, Math.ceil(diffMs / 86400000)) : calendarDays;
+      return { days, totalHours:Math.round(totalHours*10)/10, fullDays, extraHours, invalidRange:false };
     }
     const calcStayDays = (inD, outD, inT='09:00', outT='09:00') => calcStayHoursAndDays(inD, inT, outD, outT).days;
 
@@ -587,7 +592,7 @@
     ];
 
     const FAQ_DATA = [
-      { q:'¿Cuáles son los horarios de ingreso y retiro?', a:'Nuestro horario habitual de atención es de lunes a domingos de 08:30 a 19:30 hs con horario coordinado. La estadía se calcula por bloques de 24 horas: si se superan las 24 hs desde el ingreso, se computa un día adicional.' },
+      { q:'¿Cuáles son los horarios de ingreso y retiro?', a:'Nuestro horario habitual de atención es de lunes a domingos de 08:30 a 19:30 hs con horario coordinado. La calculadora de la página aplica automáticamente nuestra tarifa vigente según las horas o días de estadía.' },
       { q:'¿Qué vacunas son requeridas para ingresar a la guardería?', a:'Exigimos carné sanitario al día con vacuna séxtuple/quíntuple, antirrábica vigente y desparasitación interna y externa (pipeta o comprimido antipulgas/garrapatas al día).' },
       { q:'¿Cómo manejan la alimentación durante la estadía?', a:'Respetamos estrictamente la dieta de cada perro. Te pedimos traer su alimento habitual en la cantidad necesaria para los días de estadía; nosotros seguimos exactamente sus porciones y horarios.' },
       { q:'¿Pueden administrar medicación si mi perro la necesita?', a:'Sí. Si tu perro sigue algún tratamiento veterinario, lo registramos en su ficha individual y cumplimos los horarios indicados por su veterinario.' },
@@ -659,28 +664,35 @@
       const rate = Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE);
       const pCost = Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST);
       const dCost = Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST);
+      const extraRule = Boolean(appState.settings.chargeExtraDayAfter24h);
 
-      const dur = calcStayHoursAndDays(inD, inT, outD, outT);
+      const dur = calcStayHoursAndDays(inD, inT, outD, outT, extraRule);
       const fin = computeFinancials({ dogsCount:pets, days:dur.days, dailyRate:rate, needsPickup:needPickup, pickupCost:pCost, needsDropoff:needDropoff, dropoffCost:dCost, discountPercent:0, amountPaid:0 });
 
       $('calcPickupPriceTag').textContent = money(pCost);
       $('calcDropoffPriceTag').textContent = money(dCost);
       $('calcRateLabel').textContent = money(rate);
       $('calcTariffSyncBadge').textContent = publicSettingsLoadedFromDb ? '✓ Tarifas en vivo (Panel Config.)' : 'Tarifas estimadas';
+      $('calcIntroRule').innerHTML = extraRule
+        ? 'Se computa por bloques de <strong>24 horas</strong>: siempre que se superen las 24 hs desde el horario de entrada, se cobra un día adicional.'
+        : 'Cálculo por <strong>días de estadía</strong> según fechas de ingreso y salida (sin recargo de día extra al superar las 24 hs).';
 
       if (dur.invalidRange) $('calcHoursLabel').textContent = 'Horario de salida menor al de entrada (mín. 1 día)';
-      else {
+      else if (extraRule) {
         const extraTxt = dur.extraHours > 0 ? ` (${dur.fullDays}d + ${dur.extraHours}h → excede 24h)` : '';
         $('calcHoursLabel').textContent = `${dur.totalHours} hs${extraTxt} → ${dur.days} ${dur.days===1?'día':'días'}`;
+      } else {
+        $('calcHoursLabel').textContent = `${dur.totalHours} hs totales → ${dur.days} ${dur.days===1?'día':'días'}`;
       }
+
       $('calcStaySubLabel').textContent = `${money(fin.stayTotal)} (${pets} ${pets===1?'perro':'perros'} × ${dur.days} ${dur.days===1?'día':'días'})`;
       if (fin.transferTotal > 0) { $('calcTransferSubRow').classList.remove('hidden'); $('calcTransferSubLabel').textContent = money(fin.transferTotal); }
       else $('calcTransferSubRow').classList.add('hidden');
 
       $('calcTotalLabel').textContent = money(fin.finalTotal);
-      $('calcRuleHint').textContent = dur.extraHours > 0
-        ? `* Como la estadía supera las ${dur.fullDays*24} hs (${dur.totalHours} hs totales), por regla de 24 hs se cobran ${dur.days} días.`
-        : `* Cálculo exacto por bloques de 24 hs. Descuentos especiales se coordinan por WhatsApp.`;
+      $('calcRuleHint').textContent = (extraRule && dur.extraHours > 0)
+        ? `* Como la estadía supera las ${dur.fullDays*24} hs (${dur.totalHours} hs totales), se cobran ${dur.days} días.`
+        : `* Presupuesto estimado. Descuentos especiales se coordinan por WhatsApp.`;
     }
 
     function applyCalcToReservation() {
@@ -717,11 +729,12 @@
       if (dur.invalidRange) { alert('El horario/fecha de salida no puede ser anterior al de ingreso.'); return; }
       const fin = computeFinancials({ dogsCount:petsCount, days:dur.days, dailyRate:Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE), needsPickup:needPickup, pickupCost:Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST), needsDropoff:needDropoff, dropoffCost:Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST), discountPercent:0, amountPaid:0 });
       const trasladosTxt = [needPickup ? `Ida (${money(fin.pickupCost)})` : '', needDropoff ? `Vuelta (${money(fin.dropoffCost)})` : ''].filter(Boolean).join(' + ') || 'No requiere';
+      const ruleNote = appState.settings.chargeExtraDayAfter24h ? ' (regla 24 hs)' : '';
       const msg = [
         `🐾 *Solicitud de Reserva — ${appState.settings.kennelName || 'Mi mejor amigo'}*`, '',
         `👤 *Propietario:* ${owner}`, `📞 *Teléfono:* ${phone}`, `🐶 *Mascota:* ${petName} (Cant. perros: ${petsCount})`,
         `🏷️ *Raza:* ${breed}`, `🎂 *Edad:* ${age}`, `📅 *Ingreso:* ${formatDisplayDate(checkIn)} a las ${inTime} hs`,
-        `📅 *Salida:* ${formatDisplayDate(checkOut)} a las ${outTime} hs`, `⏱️ *Duración:* ${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'} (regla 24 hs)`,
+        `📅 *Salida:* ${formatDisplayDate(checkOut)} a las ${outTime} hs`, `⏱️ *Duración:* ${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'}${ruleNote}`,
         `🚐 *Traslados:* ${trasladosTxt}`, `💰 *Total estimado:* ${money(fin.finalTotal)}`, notes ? `📝 *Observaciones:* ${notes}` : ''
       ].filter(Boolean).join('\n');
       const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
@@ -738,10 +751,27 @@
     /* ============================================================
        SUPABASE MAPPERS, LOAD & REALTIME SYNC
     ============================================================ */
-    let appState = { settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST }, clients:[], dogs:[], bookings:[] };
+    let appState = {
+      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true },
+      clients:[], dogs:[], bookings:[]
+    };
 
-    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST) });
-    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), updated_at:new Date().toISOString() });
+    const settingsFromRow = (r) => ({
+      kennelName: r?.kennel_name || 'Mi mejor amigo',
+      defaultDailyRate: Number(r?.default_daily_rate ?? FALLBACK_DAILY_RATE),
+      defaultPickupCost: Number(r?.default_pickup_cost ?? FALLBACK_PICKUP_COST),
+      defaultDropoffCost: Number(r?.default_dropoff_cost ?? FALLBACK_DROPOFF_COST),
+      chargeExtraDayAfter24h: r?.charge_extra_day_after_24h !== undefined ? Boolean(r.charge_extra_day_after_24h) : true
+    });
+    const settingsToRow = (s) => ({
+      id: 'main',
+      kennel_name: s.kennelName || 'Mi mejor amigo',
+      default_daily_rate: Number(s.defaultDailyRate || 0),
+      default_pickup_cost: Number(s.defaultPickupCost || 0),
+      default_dropoff_cost: Number(s.defaultDropoffCost || 0),
+      charge_extra_day_after_24h: Boolean(s.chargeExtraDayAfter24h),
+      updated_at: new Date().toISOString()
+    });
     const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
     const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
     const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
@@ -1043,11 +1073,25 @@
     }
 
     function renderSettingsView() {
+      const extraOn = Boolean(appState.settings.chargeExtraDayAfter24h);
       return `
         <div class="grid-2">
           <div class="card">
-            <div class="card-header"><div class="card-title">⚙️ Tarifas generales (conectadas a la calculadora)</div></div>
-            <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Los valores que guardes aquí se reflejarán automáticamente en la calculadora pública de tus clientes.</p>
+            <div class="card-header"><div class="card-title">⚙️ Tarifas y regla de 24 hs (conectadas a la calculadora)</div></div>
+            <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Los cambios que hagas aquí se reflejarán automáticamente en la calculadora pública y en las reservas.</p>
+
+            <div class="toggle-card" style="margin-bottom:14px;">
+              <div style="flex:1;min-width:200px;">
+                <div style="font-weight:700;font-size:.92rem;">⏱️ Cobro de día extra si pasa las 24 horas</div>
+                <div class="muted" style="font-size:.79rem;">
+                  ${extraOn ? 'Activado: si el retiro supera las 24 hs desde el ingreso, suma 1 día más.' : 'Desactivado: cobra según diferencia de fechas sin recargo por horario.'}
+                </div>
+              </div>
+              <button id="toggleExtraDayBtn" type="button" class="toggle-switch ${extraOn?'on':'off'}" onclick="toggleExtraDayRule()">
+                ${extraOn ? '✓ Activado' : '✕ Desactivado'}
+              </button>
+            </div>
+
             <form onsubmit="saveSettingsForm(event)" class="list-stack">
               <div class="form-group"><label>Nombre de la guardería</label><input id="setKennelName" class="input" required value="${escapeHtml(appState.settings.kennelName)}" /></div>
               <div class="form-grid">
@@ -1078,9 +1122,31 @@
       `;
     }
 
+    async function toggleExtraDayRule() {
+      const btn = $('toggleExtraDayBtn');
+      if (btn) btn.disabled = true;
+      const nextVal = !Boolean(appState.settings.chargeExtraDayAfter24h);
+      const updated = { ...appState.settings, chargeExtraDayAfter24h: nextVal };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (btn) btn.disabled = false;
+      if (error) { alert('Error actualizando regla en Supabase: ' + error.message); return; }
+      appState.settings.chargeExtraDayAfter24h = nextVal;
+      publicSettingsLoadedFromDb = true;
+      updatePublicCalculator();
+      syncPublicFormDates();
+      renderCurrentView();
+      toast(nextVal ? 'Cobro de día extra (+24 hs) ACTIVADO' : 'Cobro de día extra (+24 hs) DESACTIVADO');
+    }
+
     async function saveSettingsForm(e) {
       e.preventDefault();
-      const updated = { kennelName:$('setKennelName').value.trim()||'Mi mejor amigo', defaultDailyRate:Number($('setDefaultRate').value)||0, defaultPickupCost:Number($('setDefaultPickup').value)||0, defaultDropoffCost:Number($('setDefaultDropoff').value)||0 };
+      const updated = {
+        kennelName: $('setKennelName').value.trim() || 'Mi mejor amigo',
+        defaultDailyRate: Number($('setDefaultRate').value) || 0,
+        defaultPickupCost: Number($('setDefaultPickup').value) || 0,
+        defaultDropoffCost: Number($('setDefaultDropoff').value) || 0,
+        chargeExtraDayAfter24h: Boolean(appState.settings.chargeExtraDayAfter24h)
+      };
       const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
       if (error) { alert('Error en Supabase: ' + error.message); return; }
       appState.settings = updated; publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates();
@@ -1246,7 +1312,7 @@
               <div class="form-group"><label>Hora de ingreso</label><input id="bInTime" class="input" type="time" value="${inTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Fecha de salida *</label><input id="bOutDate" class="input" type="date" required value="${outDate}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Hora de salida</label><input id="bOutTime" class="input" type="time" value="${outTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
-              <div class="form-group"><label>Días de estadía (regla 24 hs)</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Días (${appState.settings.chargeExtraDayAfter24h?'regla 24 hs':'por fechas'})</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Estado de reserva</label><select id="bStatus" class="input">${BOOKING_STATUSES.map(st=>`<option value="${st}" ${(b?.status||'Reservado')===st?'selected':''}>${st}</option>`).join('')}</select></div>
               <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="100" value="${rate}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Descuento (%)</label><div class="discount-pills">${[0,5,10,15,20].map(p=>`<button type="button" class="disc-btn ${activeBookingDiscountMode===p?'active':''}" data-disc="${p}" onclick="selectDiscountPreset(${p})">${p}%</button>`).join('')}<button type="button" class="disc-btn ${activeBookingDiscountMode==='custom'?'active':''}" data-disc="custom" onclick="selectDiscountPreset('custom')">Personalizado</button></div><input id="bCustomDiscount" class="input ${activeBookingDiscountMode==='custom'?'':'hidden'}" style="margin-top:6px;" type="number" min="0" max="100" step="0.5" value="${disc}" oninput="recalcBookingFinancials()"/></div>
@@ -1399,16 +1465,11 @@
       btn.disabled = true; btn.textContent = 'Conectando a Supabase...';
       try {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) {
-          errEl.textContent = 'Error de acceso: ' + error.message;
-          errEl.classList.remove('hidden');
-          return;
-        }
+        if (error) { errEl.textContent = 'Error de acceso: ' + error.message; errEl.classList.remove('hidden'); return; }
         errEl.classList.add('hidden');
         await enterApp(data.user);
       } catch (err) {
-        errEl.textContent = 'Error de red: ' + (err.message || err);
-        errEl.classList.remove('hidden');
+        errEl.textContent = 'Error de red: ' + (err.message || err); errEl.classList.remove('hidden');
       } finally {
         btn.disabled = false; btn.textContent = 'Entrar al sistema de gestión';
       }
@@ -1425,27 +1486,19 @@
       $('loginPass').value = '';
     });
 
-    $('mobileMenuBtn').addEventListener('click', () => {
-      $('sidebar').classList.add('open');
-      $('drawerBackdrop').classList.add('show');
-    });
+    $('mobileMenuBtn').addEventListener('click', () => { $('sidebar').classList.add('open'); $('drawerBackdrop').classList.add('show'); });
     $('drawerBackdrop').addEventListener('click', closeMobileDrawer);
 
     (async function init() {
       initPublicSite();
       const cleanUrl = cleanSupabaseUrl(SUPABASE_URL);
       const cleanKey = (SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('TU_SUPABASE')) ? SUPABASE_ANON_KEY.trim() : '';
-      if (!cleanUrl || !cleanKey || !window.supabase) {
-        $('configWarningBox').classList.remove('hidden');
-        return;
-      }
+      if (!cleanUrl || !cleanKey || !window.supabase) { $('configWarningBox').classList.remove('hidden'); return; }
       sb = window.supabase.createClient(cleanUrl, cleanKey);
       await loadPublicSettingsFromSupabase();
       try {
         const { data: { session } } = await sb.auth.getSession();
-        if (session && session.user) {
-          await enterApp(session.user);
-        }
+        if (session && session.user) await enterApp(session.user);
       } catch (e) {}
       sb.auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_OUT') {
