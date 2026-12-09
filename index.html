@@ -578,13 +578,13 @@
               <div class="form-group">
                 <label class="checkbox-row" style="background:var(--surface); border:1px solid var(--border);">
                   <input type="checkbox" id="calcNeedPickup" onchange="updatePublicCalculator()" />
-                  <span>🚐 Traslado ida (<strong id="calcPickupPriceTag">$ 5.000</strong>)</span>
+                  <span>🚐 Traslado ida (<strong id="calcPickupPriceTag">$ 350</strong>)</span>
                 </label>
               </div>
               <div class="form-group">
                 <label class="checkbox-row" style="background:var(--surface); border:1px solid var(--border);">
                   <input type="checkbox" id="calcNeedDropoff" onchange="updatePublicCalculator()" />
-                  <span>🏡 Traslado vuelta (<strong id="calcDropoffPriceTag">$ 5.000</strong>)</span>
+                  <span>🏡 Traslado vuelta (<strong id="calcDropoffPriceTag">$ 350</strong>)</span>
                 </label>
               </div>
             </div>
@@ -596,7 +596,7 @@
               </div>
               <div class="summary-row">
                 <span class="muted">Valor diario por perro:</span>
-                <strong id="calcRateLabel">$ 15.000</strong>
+                <strong id="calcRateLabel">$ 700</strong>
               </div>
               <div class="summary-row">
                 <span class="muted">Subtotal estadía:</span>
@@ -2418,3 +2418,1472 @@
       if (!sb) { alert('Falta configurar SUPABASE_URL y SUPABASE_ANON_KEY.'); return; }
       const email = $('loginEmail').value.trim(), password = $('loginPass').value, errEl = $('loginError'), btn = $('loginSubmitBtn');
       btn.disabled = true; btn.textContent = 'Conectando a Supabase...';
+github.com
+3m16.4s
+Model 3:22 p.m.
+
+Thought
+Tenés toda la razón: en la respuesta anterior el código se cortó justo en las últimas líneas del `<script>` (antes de cerrar `</script></body></html>`). Al quedar incompleto, el navegador marcaba un error de sintaxis al cargar la página y eso bloqueaba el botón **🔐 Gestión** y los demás botones.
+
+Ya lo optimicé para que entre **completo de principio a fin** sin recortarse ni una línea, manteniendo absolutamente **todas** las funciones (página pública + calculadora conectada a Supabase con regla de 24 hs + WhatsApp + galería/lightbox + FAQ + panel administrativo completo en tiempo real).
+
+Copia y reemplaza todo tu `index.html` con este código (verás al final el cierre exacto `</script></body></html>`):
+
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Mi mejor amigo | Guardería Canina, Estadía y Traslados para Perros</title>
+  <meta name="description" content="Guardería canina Mi mejor amigo: estadía libre de jaulas, atención 100% personalizada, espacio seguro, cuidados veterinarios y traslado puerta a puerta. ¡Calcula tu estadía y reserva por WhatsApp!" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#C86D44" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_UY" />
+  <meta property="og:site_name" content="Mi mejor amigo | Guardería Canina" />
+  <meta property="og:title" content="Mi mejor amigo | Guardería Canina y Hotel para Perros" />
+  <meta property="og:description" content="Cuidamos a tu mejor amigo como en casa. Espacios seguros, socialización cuidada, traslados puerta a puerta y reportes diarios." />
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --bg:#FAF7F2; --surface:#FFFFFF; --surface-soft:#F4EFE6; --border:#E7DFD3;
+      --text:#2C2A29; --text-muted:#6C6660; --primary:#C86D44; --primary-dark:#A9542F; --primary-soft:#FCEEE6;
+      --sage:#3B7A57; --sage-soft:#E6F3EC; --amber:#D9822B; --amber-soft:#FDF2E4;
+      --blue:#2F6FA3; --blue-soft:#E8F2FA; --purple:#6D59A8; --purple-soft:#EFEBF8;
+      --danger:#C94A4A; --danger-soft:#FBEAEA; --wa:#25D366; --wa-dark:#1DA851;
+      --shadow-sm:0 2px 10px rgba(44,42,41,.05); --shadow-md:0 10px 30px rgba(44,42,41,.08); --radius:16px;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    html { scroll-behavior:smooth; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; -webkit-font-smoothing:antialiased; }
+    button,input,select,textarea { font-family:inherit; font-size:.95rem; color:var(--text); }
+    button { cursor:pointer; border:none; background:none; }
+    a { color:var(--primary); text-decoration:none; }
+    img { display:block; max-width:100%; }
+    .hidden { display:none !important; }
+
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 18px; border-radius:11px; font-weight:600; font-size:.9rem; transition:transform .15s,background-color .15s; white-space:nowrap; }
+    .btn:active { transform:scale(.98); }
+    .btn-primary { background:var(--primary); color:#fff; box-shadow:0 4px 14px rgba(200,109,68,.25); }
+    .btn-primary:hover { background:var(--primary-dark); }
+    .btn-wa { background:var(--wa); color:#fff; box-shadow:0 4px 14px rgba(37,211,102,.28); }
+    .btn-wa:hover { background:var(--wa-dark); }
+    .btn-sage { background:var(--sage); color:#fff; }
+    .btn-sage:hover { filter:brightness(.92); }
+    .btn-secondary { background:var(--surface); border:1px solid var(--border); color:var(--text); }
+    .btn-secondary:hover { background:var(--surface-soft); }
+    .btn-danger { background:var(--danger-soft); color:var(--danger); }
+    .btn-danger:hover { background:#f6d5d5; }
+    .btn-sm { padding:6px 11px; font-size:.82rem; border-radius:8px; }
+    .btn-lg { padding:13px 24px; font-size:1rem; border-radius:13px; }
+    .btn-icon { width:34px; height:34px; padding:0; border-radius:8px; }
+
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow-sm); }
+    .card-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+    .card-title { font-size:1.04rem; font-weight:700; }
+    .muted { color:var(--text-muted); font-size:.86rem; }
+
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+    .form-group { display:flex; flex-direction:column; gap:5px; }
+    .form-group.full { grid-column:1 / -1; }
+    label { font-size:.83rem; font-weight:600; color:var(--text); }
+    .input,select,textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); outline:none; transition:border-color .15s,box-shadow .15s; }
+    .input:focus,select:focus,textarea:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(200,109,68,.12); }
+    textarea { resize:vertical; min-height:74px; }
+
+    /* SITIO PÚBLICO */
+    .pub-header { position:sticky; top:0; z-index:40; background:rgba(250,247,242,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+    .pub-nav-inner { max-width:1200px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    .brand-logo { display:flex; align-items:center; gap:11px; }
+    .brand-icon { width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,var(--primary),#E08E63); color:#fff; display:flex; align-items:center; justify-content:center; font-size:1.35rem; flex-shrink:0; box-shadow:0 4px 12px rgba(200,109,68,.25); }
+    .brand-title { font-size:1.15rem; font-weight:800; color:var(--text); }
+    .brand-sub { font-size:.76rem; color:var(--text-muted); }
+    .pub-links { display:flex; align-items:center; gap:18px; }
+    .pub-links a { font-size:.9rem; font-weight:600; color:var(--text-muted); }
+    .pub-links a:hover { color:var(--primary); }
+    .pub-actions { display:flex; align-items:center; gap:8px; }
+
+    .pub-section { max-width:1200px; margin:0 auto; padding:54px 20px; }
+    .section-head { text-align:center; max-width:680px; margin:0 auto 32px; }
+    .section-tag { display:inline-block; padding:4px 12px; border-radius:999px; background:var(--primary-soft); color:var(--primary-dark); font-size:.78rem; font-weight:700; margin-bottom:10px; }
+    .section-head h2 { font-size:clamp(1.6rem,3vw,2.2rem); font-weight:800; line-height:1.2; margin-bottom:10px; }
+
+    .hero-wrap { background:radial-gradient(circle at 85% 15%,#FCEEE6 0%,transparent 48%),radial-gradient(circle at 10% 85%,#E6F3EC 0%,transparent 45%); border-bottom:1px solid var(--border); }
+    .hero-grid { max-width:1200px; margin:0 auto; padding:46px 20px 54px; display:grid; grid-template-columns:1.15fr .85fr; gap:34px; align-items:center; }
+    .hero-h1 { font-size:clamp(2rem,4.2vw,3rem); font-weight:850; line-height:1.12; letter-spacing:-.02em; margin-bottom:16px; }
+    .hero-h1 span { color:var(--primary); }
+    .hero-lead { font-size:1.06rem; color:var(--text-muted); margin-bottom:22px; max-width:560px; }
+    .hero-ctas { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
+    .hero-visual { position:relative; border-radius:24px; overflow:hidden; border:4px solid var(--surface); box-shadow:var(--shadow-md); aspect-ratio:4/3; background:var(--primary-soft); }
+    .hero-visual img { width:100%; height:100%; object-fit:cover; }
+    .hero-badge-float { position:absolute; bottom:14px; left:14px; right:14px; background:rgba(255,255,255,.94); backdrop-filter:blur(8px); padding:12px 15px; border-radius:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:var(--shadow-sm); }
+
+    .trust-strip { max-width:1200px; margin:-26px auto 0; padding:0 20px; position:relative; z-index:5; }
+    .trust-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+    .trust-card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:18px 16px; box-shadow:var(--shadow-sm); display:flex; align-items:center; gap:13px; transition:transform .2s,box-shadow .2s; }
+    .trust-card:hover { transform:translateY(-3px); box-shadow:var(--shadow-md); }
+    .trust-ico { width:46px; height:46px; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:1.4rem; flex-shrink:0; }
+    .trust-num { font-size:1.15rem; font-weight:800; line-height:1.2; }
+    .trust-txt { font-size:.8rem; color:var(--text-muted); }
+
+    .grid-3 { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:16px; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+    .service-card { transition:transform .2s,box-shadow .2s; }
+    .service-card:hover { transform:translateY(-3px); box-shadow:var(--shadow-md); }
+    .service-ico { font-size:2rem; margin-bottom:10px; display:inline-block; }
+    .service-card h3 { font-size:1.1rem; margin-bottom:6px; }
+
+    .calc-box { background:linear-gradient(135deg,#FFFBF7 0%,#FCEEE6 100%); border:1px solid #EBD3C4; border-radius:18px; padding:24px; }
+    .calc-result { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; margin-top:14px; display:flex; flex-direction:column; gap:6px; }
+    .calc-price { font-size:2rem; font-weight:900; color:var(--primary-dark); line-height:1.1; }
+    .rule-pill { display:inline-block; padding:4px 10px; border-radius:8px; background:var(--amber-soft); color:#9A5513; font-size:.78rem; font-weight:700; }
+
+    .gallery-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+    .gallery-item { position:relative; border-radius:16px; overflow:hidden; aspect-ratio:4/3; border:1px solid var(--border); cursor:pointer; background:var(--surface-soft); }
+    .gallery-item img { width:100%; height:100%; object-fit:cover; transition:transform .35s; }
+    .gallery-item:hover img { transform:scale(1.06); }
+    .gallery-caption { position:absolute; inset:auto 0 0 0; padding:22px 14px 10px; background:linear-gradient(to top,rgba(25,22,20,.78),transparent); color:#fff; font-size:.86rem; font-weight:600; }
+    .lightbox { position:fixed; inset:0; z-index:100; background:rgba(18,16,15,.92); display:flex; align-items:center; justify-content:center; padding:18px; }
+    .lightbox-inner { position:relative; max-width:920px; width:100%; text-align:center; }
+    .lightbox-img { max-height:78vh; margin:0 auto; border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+    .lightbox-cap { color:#fff; margin-top:12px; font-size:.98rem; font-weight:500; }
+    .lb-btn { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.16); color:#fff; font-size:1.3rem; display:flex; align-items:center; justify-content:center; }
+    .lb-btn:hover { background:rgba(255,255,255,.3); }
+    .lb-prev { left:10px; } .lb-next { right:10px; }
+    .lb-close { position:fixed; top:18px; right:18px; width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; font-size:1.2rem; }
+
+    .stars { color:#E89B2D; font-size:1.05rem; letter-spacing:2px; margin-bottom:8px; }
+    .testi-card { display:flex; flex-direction:column; justify-content:space-between; gap:14px; }
+    .testi-author { display:flex; align-items:center; gap:10px; border-top:1px solid var(--border); padding-top:12px; }
+    .testi-avatar { width:40px; height:40px; border-radius:50%; background:var(--primary-soft); color:var(--primary-dark); display:flex; align-items:center; justify-content:center; font-weight:800; }
+
+    .faq-list { max-width:820px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+    .faq-item { background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+    .faq-q { width:100%; padding:16px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; font-weight:700; font-size:.98rem; }
+    .faq-q:hover { background:#FCFBF9; }
+    .faq-icon { font-size:1.15rem; transition:transform .25s; color:var(--primary); }
+    .faq-item.open .faq-icon { transform:rotate(45deg); }
+    .faq-a { max-height:0; overflow:hidden; transition:max-height .28s,padding .28s; padding:0 20px; color:var(--text-muted); font-size:.92rem; }
+    .faq-item.open .faq-a { max-height:260px; padding:0 20px 18px; }
+
+    .pub-footer { background:#2C2A29; color:#EAE4DC; padding:36px 20px; margin-top:24px; }
+    .pub-footer-inner { max-width:1200px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; }
+
+    .wa-float { position:fixed; right:20px; bottom:20px; z-index:45; display:inline-flex; align-items:center; gap:9px; background:var(--wa); color:#fff; padding:13px 18px; border-radius:999px; font-weight:700; font-size:.92rem; box-shadow:0 8px 24px rgba(37,211,102,.38); animation:waPulse 2.8s infinite; }
+    .wa-float:hover { background:var(--wa-dark); transform:translateY(-2px); }
+    @keyframes waPulse { 0%,100%{box-shadow:0 8px 24px rgba(37,211,102,.38),0 0 0 0 rgba(37,211,102,.45)} 50%{box-shadow:0 8px 24px rgba(37,211,102,.38),0 0 0 12px rgba(37,211,102,0)} }
+
+    /* PANEL DE GESTIÓN SUPABASE */
+    .login-wrapper { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; background:radial-gradient(circle at top right,#FCEEE6,var(--bg) 55%); }
+    .login-card { width:100%; max-width:430px; background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:32px 28px; box-shadow:var(--shadow-md); }
+    .app-shell { display:flex; min-height:100vh; }
+    .sidebar { width:262px; background:var(--surface); border-right:1px solid var(--border); padding:20px 14px; display:flex; flex-direction:column; position:fixed; inset:0 auto 0 0; z-index:30; overflow-y:auto; }
+    .nav-list { display:flex; flex-direction:column; gap:3px; margin-top:8px; flex:1; }
+    .nav-item { display:flex; align-items:center; gap:10px; padding:10px 13px; border-radius:11px; font-weight:500; color:var(--text-muted); transition:all .15s; text-align:left; width:100%; }
+    .nav-item:hover { background:var(--surface-soft); color:var(--text); }
+    .nav-item.active { background:var(--primary-soft); color:var(--primary-dark); font-weight:600; }
+    .nav-icon { font-size:1.1rem; width:22px; text-align:center; }
+    .sidebar-footer { border-top:1px solid var(--border); padding-top:12px; margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+    .main-area { flex:1; margin-left:262px; display:flex; flex-direction:column; min-width:0; padding-bottom:44px; }
+    .topbar { background:rgba(250,247,242,.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); padding:13px 24px; display:flex; align-items:center; justify-content:space-between; gap:12px; position:sticky; top:0; z-index:20; }
+    .topbar-left { display:flex; align-items:center; gap:12px; }
+    .mobile-menu-btn { display:none; width:40px; height:40px; border-radius:10px; background:var(--surface); border:1px solid var(--border); font-size:1.2rem; align-items:center; justify-content:center; }
+    .page-title { font-size:1.25rem; font-weight:700; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .page-subtitle { font-size:.8rem; color:var(--text-muted); }
+    .topbar-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .content { padding:22px 24px; max-width:1360px; width:100%; margin:0 auto; }
+
+    .rt-pill { font-size:.72rem; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--sage-soft); color:var(--sage); display:inline-flex; align-items:center; gap:5px; }
+    .rt-pill.offline { background:var(--amber-soft); color:var(--amber); }
+
+    .bottom-nav { display:none; position:fixed; inset:auto 0 0 0; background:var(--surface); border-top:1px solid var(--border); z-index:35; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); justify-content:space-around; }
+    .bottom-nav-btn { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:.67rem; color:var(--text-muted); padding:4px 6px; border-radius:8px; flex:1; }
+    .bottom-nav-btn.active { color:var(--primary-dark); font-weight:600; }
+    .bottom-nav-btn span:first-child { font-size:1.15rem; }
+    .drawer-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:28; }
+    .drawer-backdrop.show { display:block; }
+
+    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); gap:13px; margin-bottom:20px; }
+    .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:15px; display:flex; align-items:flex-start; justify-content:space-between; gap:10px; box-shadow:var(--shadow-sm); cursor:pointer; transition:transform .15s,box-shadow .15s; }
+    .stat-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-md); }
+    .stat-label { font-size:.8rem; color:var(--text-muted); font-weight:500; margin-bottom:5px; }
+    .stat-value { font-size:1.55rem; font-weight:800; line-height:1.15; }
+    .stat-sub { font-size:.74rem; color:var(--text-muted); margin-top:3px; }
+    .stat-icon { width:40px; height:40px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0; }
+
+    .badge { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:.74rem; font-weight:600; white-space:nowrap; }
+    .badge-reservado{background:var(--blue-soft);color:var(--blue)} .badge-confirmado{background:var(--purple-soft);color:var(--purple)} .badge-ingresado{background:var(--sage-soft);color:var(--sage)} .badge-finalizado{background:var(--surface-soft);color:var(--text-muted)} .badge-cancelado{background:var(--danger-soft);color:var(--danger)}
+    .badge-pendiente{background:var(--amber-soft);color:var(--amber)} .badge-coordinar{background:var(--purple-soft);color:var(--purple)} .badge-camino{background:var(--blue-soft);color:var(--blue)} .badge-realizado{background:var(--sage-soft);color:var(--sage)}
+    .badge-pay-pendiente{background:var(--danger-soft);color:var(--danger)} .badge-pay-parcial{background:var(--amber-soft);color:var(--amber)} .badge-pay-pagado{background:var(--sage-soft);color:var(--sage)}
+
+    .checkbox-row { display:flex; align-items:center; gap:9px; padding:9px 11px; background:var(--surface-soft); border-radius:10px; cursor:pointer; font-weight:600; font-size:.88rem; }
+    .checkbox-row input { width:17px; height:17px; accent-color:var(--primary); }
+    .yesno-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 12px; background:var(--surface-soft); border-radius:10px; border:1px solid var(--border); }
+    .yesno-row span { font-weight:600; font-size:.88rem; }
+    .discount-pills { display:flex; flex-wrap:wrap; gap:6px; }
+    .disc-btn { padding:6px 11px; border-radius:8px; font-size:.82rem; font-weight:600; background:var(--surface-soft); border:1px solid var(--border); color:var(--text); }
+    .disc-btn.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .summary-box { background:var(--surface-soft); border:1px solid var(--border); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:6px; }
+    .summary-row { display:flex; justify-content:space-between; font-size:.88rem; gap:10px; }
+    .summary-total { display:flex; justify-content:space-between; font-size:1.08rem; font-weight:800; border-top:1px solid var(--border); padding-top:8px; margin-top:4px; }
+    .mini-cost-grid { display:flex; flex-wrap:wrap; gap:8px 14px; font-size:.8rem; margin-top:4px; padding:6px 9px; background:var(--surface-soft); border-radius:8px; }
+
+    .avatar { width:50px; height:50px; border-radius:13px; object-fit:cover; background:var(--primary-soft); color:var(--primary-dark); display:flex; align-items:center; justify-content:center; font-size:1.3rem; font-weight:700; flex-shrink:0; border:1px solid var(--border); }
+    .avatar-lg{width:80px;height:80px;border-radius:17px;font-size:1.9rem} .avatar-sm{width:36px;height:36px;border-radius:9px;font-size:.95rem}
+
+    .list-stack { display:flex; flex-direction:column; gap:9px; }
+    .list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 13px; border:1px solid var(--border); border-radius:12px; background:var(--surface); flex-wrap:wrap; }
+    .list-row-left { display:flex; align-items:center; gap:11px; min-width:200px; flex:1; }
+    .empty-state { text-align:center; padding:32px 16px; color:var(--text-muted); background:var(--surface-soft); border-radius:13px; border:1px dashed var(--border); }
+    .search-box { display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:8px 12px; flex:1; min-width:220px; }
+    .search-box input { border:none; outline:none; width:100%; background:transparent; }
+
+    .cal-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+    .seg-control { display:inline-flex; background:var(--surface-soft); padding:4px; border-radius:10px; border:1px solid var(--border); }
+    .seg-btn { padding:6px 12px; border-radius:8px; font-size:.83rem; font-weight:600; color:var(--text-muted); }
+    .seg-btn.active { background:var(--surface); color:var(--text); box-shadow:var(--shadow-sm); }
+
+    .cal-month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); border:1px solid var(--border); border-radius:14px; overflow:hidden; background:var(--border); gap:1px; }
+    .cal-weekday { background:var(--surface-soft); padding:8px 5px; text-align:center; font-size:.76rem; font-weight:700; color:var(--text-muted); }
+    .cal-cell { background:var(--surface); min-height:104px; padding:6px; display:flex; flex-direction:column; gap:4px; cursor:pointer; }
+    .cal-cell:hover { background:#FCFBF9; }
+    .cal-cell.other-month { background:#F8F5EF; opacity:.65; }
+    .cal-cell.today { background:#FFFBF7; }
+    .cal-day-num { font-size:.78rem; font-weight:700; width:23px; height:23px; display:flex; align-items:center; justify-content:center; border-radius:50%; }
+    .cal-cell.today .cal-day-num { background:var(--primary); color:#fff; }
+    .cal-pill { font-size:.71rem; padding:3px 6px; border-radius:6px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+    .cal-week-grid { display:grid; grid-template-columns:repeat(7,minmax(150px,1fr)); gap:10px; overflow-x:auto; padding-bottom:6px; }
+    .cal-week-col { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px; min-height:230px; display:flex; flex-direction:column; gap:8px; }
+    .cal-week-col.today { border-color:var(--primary); }
+
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:760px; }
+    th,td { text-align:left; padding:10px 11px; border-bottom:1px solid var(--border); font-size:.85rem; vertical-align:middle; }
+    th { font-size:.74rem; text-transform:uppercase; letter-spacing:.03em; color:var(--text-muted); background:var(--surface-soft); }
+    .chart-wrap { width:100%; overflow-x:auto; padding-top:8px; }
+    .chart-legend { display:flex; gap:16px; font-size:.8rem; color:var(--text-muted); margin-bottom:6px; }
+    .legend-dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; }
+
+    .modal-backdrop { position:fixed; inset:0; background:rgba(25,22,20,.45); display:flex; align-items:center; justify-content:center; padding:14px; z-index:60; overflow-y:auto; }
+    .modal { background:var(--surface); width:100%; max-width:740px; border-radius:18px; box-shadow:var(--shadow-md); border:1px solid var(--border); max-height:92vh; display:flex; flex-direction:column; overflow:hidden; }
+    .modal-header { padding:15px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .modal-body { padding:18px 20px; overflow-y:auto; }
+    .modal-footer { padding:13px 20px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:flex-end; gap:10px; background:var(--bg); }
+
+    .toast-container { position:fixed; bottom:20px; right:20px; z-index:90; display:flex; flex-direction:column; gap:8px; }
+    .toast { background:var(--text); color:#fff; padding:10px 15px; border-radius:10px; font-size:.86rem; font-weight:500; box-shadow:var(--shadow-md); animation:fadeUp .2s ease; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    @media (max-width:960px) {
+      .hero-grid{grid-template-columns:1fr;padding-top:28px} .trust-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .pub-links{display:none} .gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .sidebar{transform:translateX(-100%);transition:transform .22s ease} .sidebar.open{transform:translateX(0)}
+      .main-area{margin-left:0;padding-bottom:76px} .mobile-menu-btn{display:inline-flex} .bottom-nav{display:flex}
+      .grid-2{grid-template-columns:1fr} .toast-container{bottom:76px;right:14px;left:14px}
+    }
+    @media (max-width:640px) {
+      .topbar{padding:11px 14px} .content{padding:14px} .pub-section{padding:40px 16px}
+      .trust-grid,.gallery-grid,.form-grid{grid-template-columns:1fr}
+      .cal-cell{min-height:72px;padding:4px} .cal-pill{font-size:.64rem;padding:2px 4px}
+      .wa-float{right:14px;bottom:14px;padding:12px 15px;font-size:.86rem} .wa-float .wa-txt-hide{display:none}
+    }
+  </style>
+</head>
+<body>
+
+  <!-- SITIO WEB PÚBLICO -->
+  <div id="publicSite">
+    <header class="pub-header">
+      <div class="pub-nav-inner">
+        <a href="#top" class="brand-logo" aria-label="Inicio Mi mejor amigo">
+          <div class="brand-icon">🐾</div>
+          <div><div class="brand-title" id="pubBrandName">Mi mejor amigo</div><div class="brand-sub">Guardería Canina</div></div>
+        </a>
+        <nav class="pub-links" aria-label="Navegación principal">
+          <a href="#servicios">Servicios</a><a href="#calculadora">Calculadora</a><a href="#galeria">Galería</a>
+          <a href="#testimonios">Testimonios</a><a href="#faq">Preguntas</a><a href="#reservar">Reservar</a>
+        </nav>
+        <div class="pub-actions">
+          <a href="#reservar" class="btn btn-primary btn-sm">Reservar</a>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="showAdminLogin()" title="Panel de administración">🔐 Gestión</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero-wrap">
+        <div class="hero-grid">
+          <div>
+            <span class="section-tag">🐶 Guardería libre de jaulas · Atención 24/7</span>
+            <h1 class="hero-h1">Tu perro cuidado con <span>amor, juego y seguridad</span> como en su hogar</h1>
+            <p class="hero-lead">En <strong>Mi mejor amigo</strong> ofrecemos estadías diurnas y con pernocte en espacios amplios, socialización supervisada, traslado puerta a puerta y reportes diarios por WhatsApp.</p>
+            <div class="hero-ctas">
+              <a href="#reservar" class="btn btn-wa btn-lg">💬 Solicitar reserva por WhatsApp</a>
+              <a href="#calculadora" class="btn btn-secondary btn-lg">🧮 Calcular estadía</a>
+            </div>
+            <p class="muted">📲 Consultas directas al <strong>+598 97 462 055</strong> · Cupos limitados por día para garantizar cuidado personalizado.</p>
+          </div>
+          <div class="hero-visual">
+            <img src="https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=1000&q=80" alt="Perros felices jugando en la guardería canina Mi mejor amigo" onerror="this.src=fallbackDogSvg('Espacio seguro de juego')" />
+            <div class="hero-badge-float">
+              <div><strong style="font-size:.95rem;">★★★★★ 4.9 / 5.0 en reseñas</strong><div class="muted" style="font-size:.78rem;">Familias tranquilas, mascotas felices</div></div>
+              <a href="#reservar" class="btn btn-primary btn-sm">Consultar hoy</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="trust-strip" aria-label="Indicadores de confianza">
+        <div class="trust-grid">
+          <div class="trust-card"><div class="trust-ico" style="background:var(--primary-soft);color:var(--primary);">🏆</div><div><div class="trust-num">+8 años</div><div class="trust-txt">De experiencia en cuidado canino</div></div></div>
+          <div class="trust-card"><div class="trust-ico" style="background:var(--sage-soft);color:var(--sage);">🐾</div><div><div class="trust-num">+1.200 mascotas</div><div class="trust-txt">Cuidadas con amor y responsabilidad</div></div></div>
+          <div class="trust-card"><div class="trust-ico" style="background:var(--blue-soft);color:var(--blue);">❤️</div><div><div class="trust-num">100% Personalizada</div><div class="trust-txt">Atención adaptada a cada carácter</div></div></div>
+          <div class="trust-card"><div class="trust-ico" style="background:var(--amber-soft);color:var(--amber);">🛡️</div><div><div class="trust-num">Espacio Seguro</div><div class="trust-txt">Libre de jaulas, cerco y supervisión</div></div></div>
+        </div>
+      </div>
+
+      <section id="servicios" class="pub-section">
+        <div class="section-head"><span class="section-tag">Nuestros Servicios</span><h2>Todo lo que tu mascota necesita durante tu viaje o jornada</h2><p class="muted">Cada perro tiene su rutina, dieta y nivel de energía. Nos adaptamos a su bienestar.</p></div>
+        <div class="grid-3">
+          <article class="card service-card"><span class="service-ico">🏡</span><h3>Guardería Diurna y Estadías</h3><p class="muted">Alojamiento por día o estadías prolongadas en ambiente familiar, con sectores de descanso confortables y juego al aire libre.</p></article>
+          <article class="card service-card"><span class="service-ico">🚐</span><h3>Traslados Puerta a Puerta</h3><p class="muted">Servicio opcional de recogida (ida) y entrega (vuelta) en domicilio con horarios coordinados para tu total comodidad.</p></article>
+          <article class="card service-card"><span class="service-ico">📸</span><h3>Seguimiento y Cuidado Especial</h3><p class="muted">Fotos y videos por WhatsApp, respeto estricto de su alimentación, administración de medicación y respaldo veterinario.</p></article>
+        </div>
+      </section>
+
+      <section id="calculadora" class="pub-section" style="padding-top:18px;">
+        <div class="grid-2" style="align-items:start;">
+          <!-- CALCULADORA -->
+          <div class="calc-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+              <span class="section-tag" style="margin-bottom:0;">Calculadora de Estadía en Vivo</span>
+              <span id="calcTariffSyncBadge" class="rule-pill">Tarifas actualizadas</span>
+            </div>
+            <h2 style="font-size:1.5rem; margin-bottom:6px;">Calcula el valor exacto según horario y traslados</h2>
+            <p class="muted" style="margin-bottom:14px;">Se computa por bloques de <strong>24 horas</strong>: siempre que se superen las 24 hs desde el horario de entrada, se cobra un día adicional.</p>
+            <div class="form-grid">
+              <div class="form-group"><label for="calcInDate">Fecha de entrada</label><input id="calcInDate" class="input" type="date" onchange="updatePublicCalculator()" /></div>
+              <div class="form-group"><label for="calcInTime">Horario de entrada</label><input id="calcInTime" class="input" type="time" value="09:00" onchange="updatePublicCalculator()" /></div>
+              <div class="form-group"><label for="calcOutDate">Fecha de salida</label><input id="calcOutDate" class="input" type="date" onchange="updatePublicCalculator()" /></div>
+              <div class="form-group"><label for="calcOutTime">Horario de salida</label><input id="calcOutTime" class="input" type="time" value="09:00" onchange="updatePublicCalculator()" /></div>
+              <div class="form-group full"><label for="calcPets">Cantidad de perros</label><input id="calcPets" class="input" type="number" min="1" max="10" value="1" oninput="updatePublicCalculator()" /></div>
+              <div class="form-group"><label class="checkbox-row" style="background:var(--surface); border:1px solid var(--border);"><input type="checkbox" id="calcNeedPickup" onchange="updatePublicCalculator()" /><span>🚐 Traslado ida (<strong id="calcPickupPriceTag">$ 5.000</strong>)</span></label></div>
+              <div class="form-group"><label class="checkbox-row" style="background:var(--surface); border:1px solid var(--border);"><input type="checkbox" id="calcNeedDropoff" onchange="updatePublicCalculator()" /><span>🏡 Traslado vuelta (<strong id="calcDropoffPriceTag">$ 5.000</strong>)</span></label></div>
+            </div>
+            <div class="calc-result">
+              <div class="summary-row"><span class="muted">Duración exacta:</span><strong id="calcHoursLabel">24 hs → 1 día</strong></div>
+              <div class="summary-row"><span class="muted">Valor diario por perro:</span><strong id="calcRateLabel">$ 15.000</strong></div>
+              <div class="summary-row"><span class="muted">Subtotal estadía:</span><strong id="calcStaySubLabel">$ 15.000</strong></div>
+              <div id="calcTransferSubRow" class="summary-row hidden"><span class="muted">Subtotal traslados:</span><strong id="calcTransferSubLabel">$ 0</strong></div>
+              <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:4px; display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px;">
+                <strong>Total aproximado a abonar:</strong><div class="calc-price" id="calcTotalLabel">$ 15.000</div>
+              </div>
+              <p id="calcRuleHint" class="muted" style="font-size:.77rem; margin-top:2px;"></p>
+            </div>
+            <button type="button" class="btn btn-primary" style="width:100%; margin-top:14px;" onclick="applyCalcToReservation()">Pasar estos datos a mi solicitud de reserva →</button>
+          </div>
+
+          <!-- FORMULARIO RESERVA WHATSAPP -->
+          <div id="reservar" class="card">
+            <span class="section-tag">Solicitud de Reserva</span>
+            <h2 style="font-size:1.5rem; margin-bottom:6px;">Reserva el lugar de tu mejor amigo</h2>
+            <p class="muted" style="margin-bottom:16px;">Completa los datos y se abrirá WhatsApp con tu solicitud lista para enviar.</p>
+            <form id="publicBookingForm" onsubmit="submitPublicWhatsAppBooking(event)" class="form-grid">
+              <div class="form-group"><label for="pbOwner">Nombre del propietario *</label><input id="pbOwner" class="input" type="text" required placeholder="Ej. María Rodríguez" /></div>
+              <div class="form-group"><label for="pbPhone">Teléfono *</label><input id="pbPhone" class="input" type="tel" required placeholder="Ej. 099 123 456" /></div>
+              <div class="form-group"><label for="pbPetName">Nombre de la mascota *</label><input id="pbPetName" class="input" type="text" required placeholder="Ej. Toby" /></div>
+              <div class="form-group"><label for="pbBreed">Raza *</label><input id="pbBreed" class="input" type="text" required placeholder="Ej. Labrador / Mestizo" /></div>
+              <div class="form-group"><label for="pbAge">Edad *</label><input id="pbAge" class="input" type="text" required placeholder="Ej. 3 años" /></div>
+              <div class="form-group"><label for="pbPetsCount">Cantidad de perros</label><input id="pbPetsCount" class="input" type="number" min="1" max="10" value="1" oninput="syncPublicFormDates()" /></div>
+              <div class="form-group"><label for="pbCheckIn">Fecha de ingreso *</label><input id="pbCheckIn" class="input" type="date" required onchange="syncPublicFormDates()" /></div>
+              <div class="form-group"><label for="pbInTime">Horario de ingreso *</label><input id="pbInTime" class="input" type="time" value="09:00" required onchange="syncPublicFormDates()" /></div>
+              <div class="form-group"><label for="pbCheckOut">Fecha de salida *</label><input id="pbCheckOut" class="input" type="date" required onchange="syncPublicFormDates()" /></div>
+              <div class="form-group"><label for="pbOutTime">Horario de salida *</label><input id="pbOutTime" class="input" type="time" value="09:00" required onchange="syncPublicFormDates()" /></div>
+              <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedPickup" onchange="syncPublicFormDates()" /><span>🚐 Necesito traslado de ida</span></label></div>
+              <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedDropoff" onchange="syncPublicFormDates()" /><span>🏡 Necesito traslado de vuelta</span></label></div>
+              <div class="form-group full"><label>Estimación según horarios (regla cada 24 hs)</label><div id="pbEstimatePreview" class="input" style="background:var(--surface-soft); font-weight:700; color:var(--primary-dark);">—</div></div>
+              <div class="form-group full"><label for="pbNotes">Observaciones</label><textarea id="pbNotes" placeholder="Dirección si necesitas traslado, alimento especial, medicación o cuidados..."></textarea></div>
+              <div class="form-group full"><button type="submit" class="btn btn-wa btn-lg" style="width:100%;">💬 Enviar solicitud por WhatsApp</button></div>
+            </form>
+            <div id="pbWaFallback" class="hidden" style="margin-top:12px; padding:12px; background:var(--sage-soft); border-radius:11px; font-size:.86rem;"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="galeria" class="pub-section">
+        <div class="section-head"><span class="section-tag">Galería de Fotos</span><h2>Conoce nuestros espacios y momentos felices</h2><p class="muted">Toca cualquier imagen para ampliarla en pantalla completa.</p></div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+      </section>
+
+      <section id="testimonios" class="pub-section" style="padding-top:16px;">
+        <div class="section-head"><span class="section-tag">Testimonios</span><h2>Lo que dicen las familias que confían en nosotros</h2><p class="muted">Experiencias reales de propietarios que dejan a sus perros en Mi mejor amigo.</p></div>
+        <div class="grid-3">
+          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"Dejé a Toby y Milo por cinco días y volvieron felices. Todos los días me mandaron fotos jugando y durmiendo tranquilos. ¡Súper recomendable!"</p></div><div class="testi-author"><div class="testi-avatar">LF</div><div><strong>Lucía Fernández</strong><div class="muted" style="font-size:.78rem;">Dueña de Toby y Milo</div></div></div></article>
+          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"El servicio de traslado puerta a puerta me salvó la semana. Luna es tímida pero la integraron con muchísima paciencia y cariño."</p></div><div class="testi-author"><div class="testi-avatar">CM</div><div><strong>Carlos Méndez</strong><div class="muted" style="font-size:.78rem;">Dueño de Luna</div></div></div></article>
+          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"Rocco toma medicación y come dieta especial; cumplieron todo al pie de la letra. Se nota el amor y el profesionalismo del equipo."</p></div><div class="testi-author"><div class="testi-avatar">SP</div><div><strong>Sofía Pereira</strong><div class="muted" style="font-size:.78rem;">Dueña de Rocco</div></div></div></article>
+        </div>
+      </section>
+
+      <section id="faq" class="pub-section" style="padding-top:16px;">
+        <div class="section-head"><span class="section-tag">Preguntas Frecuentes</span><h2>Resolvemos tus dudas antes de la estadía</h2></div>
+        <div class="faq-list" id="faqList"></div>
+      </section>
+    </main>
+
+    <footer class="pub-footer">
+      <div class="pub-footer-inner">
+        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · WhatsApp: +598 97 462 055</div></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <a href="https://wa.me/59897462055?text=Hola!%20Quisiera%20hacer%20una%20consulta%20sobre%20la%20guarder%C3%ADa%20canina." target="_blank" rel="noopener" class="btn btn-wa btn-sm">💬 WhatsApp Directo</a>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="showAdminLogin()">🔐 Acceso Equipo</button>
+        </div>
+      </div>
+    </footer>
+
+    <a class="wa-float" href="https://wa.me/59897462055?text=Hola%20Mi%20mejor%20amigo!%20Quisiera%20consultar%20disponibilidad%20para%20mi%20perro." target="_blank" rel="noopener" aria-label="Consultar por WhatsApp"><span>💬</span><span class="wa-txt-hide">WhatsApp</span></a>
+  </div>
+
+  <!-- LIGHTBOX -->
+  <div id="lightboxModal" class="lightbox hidden" onclick="if(event.target===this) closeLightbox()" role="dialog" aria-modal="true" aria-label="Visor de imagen">
+    <button type="button" class="lb-close" onclick="closeLightbox()" aria-label="Cerrar">✕</button>
+    <div class="lightbox-inner">
+      <button type="button" class="lb-btn lb-prev" onclick="shiftLightbox(-1)" aria-label="Anterior">◀</button>
+      <img id="lightboxImg" class="lightbox-img" src="" alt="" />
+      <div id="lightboxCap" class="lightbox-cap"></div>
+      <button type="button" class="lb-btn lb-next" onclick="shiftLightbox(1)" aria-label="Siguiente">▶</button>
+    </div>
+  </div>
+
+  <!-- LOGIN DE EQUIPO -->
+  <div id="loginView" class="login-wrapper hidden">
+    <form id="loginForm" class="login-card">
+      <div style="margin-bottom:14px;"><button type="button" class="btn btn-secondary btn-sm" onclick="hideAdminLogin()">← Volver al sitio web</button></div>
+      <div class="brand-logo"><div class="brand-icon">🐾</div><div><div class="brand-title" id="loginBrandName">Mi mejor amigo</div><div class="brand-sub">Panel Administrativo · Supabase</div></div></div>
+      <div id="configWarningBox" class="hidden" style="background:var(--danger-soft); border:1px solid var(--danger); color:var(--danger); padding:12px; border-radius:12px; margin-bottom:16px; font-size:.84rem;"><strong>⚠️ Falta configurar Supabase:</strong> Completa <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code> en el código.</div>
+      <h2 style="font-size:1.15rem; margin-bottom:6px;">Acceso de equipo</h2>
+      <p class="muted" style="margin-bottom:18px;">Ingresa con tu correo y contraseña registrados en Supabase.</p>
+      <div class="form-group" style="margin-bottom:12px;"><label for="loginEmail">Correo electrónico</label><input id="loginEmail" class="input" type="email" required autocomplete="email" placeholder="admin@mimejoramigo.com" /></div>
+      <div class="form-group" style="margin-bottom:14px;"><label for="loginPass">Contraseña</label><input id="loginPass" class="input" type="password" required autocomplete="current-password" placeholder="••••••••" /></div>
+      <div id="loginError" class="hidden" style="color:var(--danger); font-size:.85rem; margin-bottom:12px; font-weight:600;"></div>
+      <button id="loginSubmitBtn" type="submit" class="btn btn-primary" style="width:100%; padding:11px;">Entrar al sistema de gestión</button>
+    </form>
+  </div>
+
+  <!-- SISTEMA DE GESTIÓN PRIVADO -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-logo" style="margin-bottom:12px; padding:0 6px;"><div class="brand-icon">🐾</div><div><div class="brand-title" id="sidebarBrandName">Mi mejor amigo</div><div class="brand-sub">Gestión Interna</div></div></div>
+      <nav class="nav-list" id="sidebarNav"></nav>
+      <div class="sidebar-footer">
+        <div class="muted" style="padding:0 6px; font-size:.76rem; word-break:break-all;">Usuario: <strong id="currentUserLabel">—</strong></div>
+        <button type="button" class="nav-item" onclick="previewPublicSite()"><span class="nav-icon">🌐</span> Ver sitio público</button>
+        <button id="logoutBtn" class="nav-item" style="color:var(--danger);"><span class="nav-icon">🚪</span> Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Menú">☰</button>
+          <div>
+            <div class="page-title"><span id="pageTitle">Inicio</span><span id="realtimeBadge" class="rt-pill offline">⏳ Conectando...</span></div>
+            <div class="page-subtitle" id="pageSubtitle">Panel de control</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" onclick="openClientModal()">+ Cliente</button>
+          <button class="btn btn-secondary btn-sm" onclick="openDogModal()">+ Perro</button>
+          <button class="btn btn-primary btn-sm" onclick="openBookingModal()">+ Nueva reserva</button>
+        </div>
+      </header>
+      <main id="mainContent" class="content"></main>
+    </div>
+    <nav id="bottomNav" class="bottom-nav"></nav>
+  </div>
+
+  <div id="modalRoot" class="hidden"></div>
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script>
+    /* ============================================================
+       CONFIGURACIÓN PRINCIPAL (SUPABASE + WHATSAPP)
+    ============================================================ */
+    const SUPABASE_URL = 'https://ojxsppywgbirstpwdefz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_z0EHtO86RiadwUKdZTb7ZQ_-SFSE8hD';
+    const WHATSAPP_NUMBER = '59897462055';
+    const FALLBACK_DAILY_RATE = 15000;
+    const FALLBACK_PICKUP_COST = 5000;
+    const FALLBACK_DROPOFF_COST = 5000;
+
+    function cleanSupabaseUrl(raw) {
+      if (!raw || raw.includes('TU_SUPABASE')) return '';
+      try { return new URL(raw.trim()).origin; } catch (e) { return raw.trim().replace(/\/rest\/v1.*$/i, '').replace(/\/+$/, ''); }
+    }
+
+    let sb = null, realtimeChannel = null, currentSessionUser = null, publicSettingsLoadedFromDb = false;
+
+    const MENU_ITEMS = [
+      { id: 'inicio', label: 'Inicio', short: 'Inicio', icon: '🏠', subtitle: 'Panel de control e indicadores rápidos' },
+      { id: 'agenda', label: 'Agenda', short: 'Agenda', icon: '📅', subtitle: 'Calendario interactivo y reservas' },
+      { id: 'guarderia', label: 'Perros en guardería', short: 'Guardería', icon: '🐕', subtitle: 'Control diario de ingresos y egresos reales' },
+      { id: 'directorio', label: 'Clientes y perros', short: 'Clientes', icon: '📇', subtitle: 'Propietarios, múltiples mascotas y fichas' },
+      { id: 'traslados', label: 'Traslados', short: 'Traslados', icon: '🚐', subtitle: 'Agenda diaria de recogidas y entregas' },
+      { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
+      { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
+      { id: 'historial', label: 'Historial', short: 'Historial', icon: '📚', subtitle: 'Registro permanente de estadías' },
+      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas en Supabase (conectadas a la calculadora), clave y respaldos' }
+    ];
+
+    const BOOKING_STATUSES = ['Reservado', 'Confirmado', 'Ingresado a la guardería', 'Finalizado', 'Cancelado'];
+    const TRANSFER_STATUSES = ['Pendiente', 'A coordinar', 'En camino', 'Realizado'];
+    const PAYMENT_STATUSES = ['Pendiente', 'Pago parcial', 'Pagado'];
+    const PAYMENT_METHODS = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Débito', 'Crédito'];
+    const MONTH_NAMES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+    const $ = (id) => document.getElementById(id);
+    const escapeHtml = (s) => (s === null || s === undefined) ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const uid = (p = 'id') => p + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
+    const formatDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const todayStr = () => formatDateStr(new Date());
+    const parseLocalDate = (s) => { if (!s) return new Date(); const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+    const formatDisplayDate = (s) => { if (!s) return '—'; const [y,m,d] = s.split('-'); return `${d}/${m}/${y}`; };
+    const addDays = (s, days) => { const dt = parseLocalDate(s); dt.setDate(dt.getDate()+days); return formatDateStr(dt); };
+    const money = (v) => '$ ' + Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits:0, maximumFractionDigits:2 });
+
+    function calcStayHoursAndDays(inDateStr, inTimeStr, outDateStr, outTimeStr) {
+      if (!inDateStr || !outDateStr) return { days:1, totalHours:24, fullDays:1, extraHours:0, invalidRange:false };
+      const [iy,im,id] = inDateStr.split('-').map(Number), [ih,imin] = (inTimeStr || '09:00').split(':').map(Number);
+      const [oy,om,od] = outDateStr.split('-').map(Number), [oh,omin] = (outTimeStr || '09:00').split(':').map(Number);
+      const diffMs = Date.UTC(oy,om-1,od,oh||0,omin||0) - Date.UTC(iy,im-1,id,ih||0,imin||0);
+      if (diffMs < 0) return { days:1, totalHours:0, fullDays:0, extraHours:0, invalidRange:true };
+      if (diffMs === 0) return { days:1, totalHours:0, fullDays:0, extraHours:0, invalidRange:false };
+      const totalHours = diffMs / 3600000, days = Math.max(1, Math.ceil(diffMs / 86400000)), fullDays = Math.floor(totalHours / 24);
+      return { days, totalHours:Math.round(totalHours*10)/10, fullDays, extraHours:Math.round((totalHours-fullDays*24)*10)/10, invalidRange:false };
+    }
+    const calcStayDays = (inD, outD, inT='09:00', outT='09:00') => calcStayHoursAndDays(inD, inT, outD, outT).days;
+
+    function calcAgeLabel(dobStr) {
+      if (!dobStr) return 'Edad s/d';
+      const dob = parseLocalDate(dobStr), now = new Date();
+      let m = (now.getFullYear()-dob.getFullYear())*12 + (now.getMonth()-dob.getMonth());
+      if (now.getDate() < dob.getDate()) m--;
+      if (m < 0) return 'Cachorro';
+      if (m < 12) return `${m} ${m===1?'mes':'meses'}`;
+      const y = Math.floor(m/12), r = m%12;
+      return r > 0 ? `${y}a ${r}m` : `${y} ${y===1?'año':'años'}`;
+    }
+
+    function computeFinancials({ dogsCount, days, dailyRate, needsPickup, pickupCost, needsDropoff, dropoffCost, discountPercent, amountPaid }) {
+      const dCount = Math.max(0, Number(dogsCount)||0), stDays = Math.max(1, Number(days)||1), rate = Math.max(0, Number(dailyRate)||0);
+      const perDogStay = stDays * rate, stayTotal = dCount * perDogStay;
+      const pCost = needsPickup ? Math.max(0, Number(pickupCost)||0) : 0, dCost = needsDropoff ? Math.max(0, Number(dropoffCost)||0) : 0;
+      const transferTotal = pCost + dCost, grossSubtotal = stayTotal + transferTotal;
+      const discPct = Math.min(100, Math.max(0, Number(discountPercent)||0));
+      const discountAmount = Math.round(grossSubtotal * (discPct/100) * 100) / 100;
+      const finalTotal = Math.max(0, Math.round((stayTotal + transferTotal - discountAmount) * 100) / 100);
+      const paid = Math.max(0, Number(amountPaid)||0), balanceDue = Math.max(0, Math.round((finalTotal - paid)*100)/100);
+      return { perDogStay, stayTotal, pickupCost:pCost, dropoffCost:dCost, transferTotal, grossSubtotal, discPct, discountAmount, finalTotal, paid, balanceDue };
+    }
+
+    const bookingBadgeClass = (s) => ({ 'Reservado':'badge-reservado','Confirmado':'badge-confirmado','Ingresado a la guardería':'badge-ingresado','Finalizado':'badge-finalizado','Cancelado':'badge-cancelado' }[s] || 'badge-reservado');
+    const transferBadgeClass = (s) => ({ 'Pendiente':'badge-pendiente','A coordinar':'badge-coordinar','En camino':'badge-camino','Realizado':'badge-realizado' }[s] || 'badge-pendiente');
+    const paymentBadgeClass = (s) => ({ 'Pagado':'badge-pay-pagado','Pago parcial':'badge-pay-parcial','Pendiente':'badge-pay-pendiente' }[s] || 'badge-pay-pendiente');
+
+    function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; $('toastContainer').appendChild(el); setTimeout(() => el.remove(), 3200); }
+    function renderAvatar(dog, sizeClass = '') { return (dog && dog.photo) ? `<img src="${dog.photo}" alt="${escapeHtml(dog.name)}" class="avatar ${sizeClass}" />` : `<div class="avatar ${sizeClass}">${dog?.name ? escapeHtml(dog.name.charAt(0).toUpperCase()) : '🐶'}</div>`; }
+
+    /* ============================================================
+       SECCIÓN PÚBLICA: GALERÍA, FAQ, CALCULADORA Y WHATSAPP
+    ============================================================ */
+    function fallbackDogSvg(label) {
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#FCEEE6"/><circle cx="400" cy="250" r="95" fill="#C86D44" opacity="0.22"/><text x="400" y="275" font-size="92" text-anchor="middle">🐾</text><text x="400" y="390" font-family="Arial,sans-serif" font-size="26" font-weight="bold" fill="#A9542F" text-anchor="middle">${label}</text></svg>`);
+    }
+
+    const GALLERY_PHOTOS = [
+      { url:'https://images.unsplash.com/photo-1587300003388-59208cc962cb?auto=format&fit=crop&w=900&q=80', caption:'Amplios espacios verdes para correr y explorar seguros' },
+      { url:'https://images.unsplash.com/photo-1530281700549-e82e7bf110d6?auto=format&fit=crop&w=900&q=80', caption:'Socialización supervisada por tamaños y temperamentos' },
+      { url:'https://images.unsplash.com/photo-1544568100-847a948585b9?auto=format&fit=crop&w=900&q=80', caption:'Atención afectuosa y compañía constante todo el día' },
+      { url:'https://images.unsplash.com/photo-1517849845537-4d257902454a?auto=format&fit=crop&w=900&q=80', caption:'Zonas de descanso climatizadas y libres de jaulas' },
+      { url:'https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=900&q=80', caption:'Paseos diarios, juegos de olfato y enriquecimiento' },
+      { url:'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=900&q=80', caption:'Cuidados personalizados y reportes diarios con fotos' }
+    ];
+
+    const FAQ_DATA = [
+      { q:'¿Cuáles son los horarios de ingreso y retiro?', a:'Nuestro horario habitual de atención es de lunes a domingos de 08:30 a 19:30 hs con horario coordinado. La estadía se calcula por bloques de 24 horas: si se superan las 24 hs desde el ingreso, se computa un día adicional.' },
+      { q:'¿Qué vacunas son requeridas para ingresar a la guardería?', a:'Exigimos carné sanitario al día con vacuna séxtuple/quíntuple, antirrábica vigente y desparasitación interna y externa (pipeta o comprimido antipulgas/garrapatas al día).' },
+      { q:'¿Cómo manejan la alimentación durante la estadía?', a:'Respetamos estrictamente la dieta de cada perro. Te pedimos traer su alimento habitual en la cantidad necesaria para los días de estadía; nosotros seguimos exactamente sus porciones y horarios.' },
+      { q:'¿Pueden administrar medicación si mi perro la necesita?', a:'Sí. Si tu perro sigue algún tratamiento veterinario, lo registramos en su ficha individual y cumplimos los horarios indicados por su veterinario.' },
+      { q:'¿Cómo es la socialización con otros perros?', a:'Realizamos una presentación gradual y supervisada, agrupando según tamaño, edad y nivel de energía para garantizar una convivencia armónica y libre de estrés.' }
+    ];
+
+    let lightboxIndex = 0;
+
+    function initPublicSite() {
+      $('galleryGrid').innerHTML = GALLERY_PHOTOS.map((item, idx) => `
+        <div class="gallery-item" onclick="openLightbox(${idx})" tabindex="0" role="button" aria-label="Ampliar foto: ${escapeHtml(item.caption)}" onkeydown="if(event.key==='Enter') openLightbox(${idx})">
+          <img src="${item.url}" alt="${escapeHtml(item.caption)}" loading="lazy" onerror="this.src=fallbackDogSvg('${escapeHtml(item.caption)}')" />
+          <div class="gallery-caption">${escapeHtml(item.caption)}</div>
+        </div>
+      `).join('');
+
+      $('faqList').innerHTML = FAQ_DATA.map((item, idx) => `
+        <div class="faq-item ${idx===0?'open':''}">
+          <button type="button" class="faq-q" aria-expanded="${idx===0?'true':'false'}" onclick="toggleFaq(this)"><span>${escapeHtml(item.q)}</span><span class="faq-icon">+</span></button>
+          <div class="faq-a">${escapeHtml(item.a)}</div>
+        </div>
+      `).join('');
+
+      const today = todayStr(), plus2 = addDays(today, 2);
+      $('calcInDate').min = today; $('calcInDate').value = today; $('calcOutDate').min = today; $('calcOutDate').value = plus2;
+      $('pbCheckIn').min = today; $('pbCheckIn').value = today; $('pbCheckOut').min = today; $('pbCheckOut').value = plus2;
+      updatePublicCalculator();
+      syncPublicFormDates();
+    }
+
+    async function loadPublicSettingsFromSupabase() {
+      if (!sb) return;
+      try {
+        const { data, error } = await sb.from('app_settings').select('*').eq('id', 'main').maybeSingle();
+        if (!error && data) {
+          appState.settings = settingsFromRow(data);
+          publicSettingsLoadedFromDb = true;
+          updateBranding();
+          updatePublicCalculator();
+          syncPublicFormDates();
+        }
+      } catch (e) {}
+    }
+
+    function toggleFaq(btn) { const item = btn.closest('.faq-item'); const open = item.classList.toggle('open'); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    function openLightbox(idx) { lightboxIndex = idx; renderLightbox(); $('lightboxModal').classList.remove('hidden'); }
+    function closeLightbox() { $('lightboxModal').classList.add('hidden'); }
+    function shiftLightbox(step) { lightboxIndex = (lightboxIndex + step + GALLERY_PHOTOS.length) % GALLERY_PHOTOS.length; renderLightbox(); }
+    function renderLightbox() {
+      const item = GALLERY_PHOTOS[lightboxIndex], imgEl = $('lightboxImg');
+      imgEl.src = item.url; imgEl.alt = item.caption; imgEl.onerror = () => { imgEl.src = fallbackDogSvg(item.caption); };
+      $('lightboxCap').textContent = `${item.caption} (${lightboxIndex+1} / ${GALLERY_PHOTOS.length})`;
+    }
+    document.addEventListener('keydown', (e) => {
+      if ($('lightboxModal').classList.contains('hidden')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') shiftLightbox(-1);
+      if (e.key === 'ArrowRight') shiftLightbox(1);
+    });
+
+    function updatePublicCalculator() {
+      const inD = $('calcInDate').value || todayStr(), inT = $('calcInTime').value || '09:00';
+      let outD = $('calcOutDate').value || inD; const outT = $('calcOutTime').value || '09:00';
+      if (outD < inD) { outD = inD; $('calcOutDate').value = inD; }
+      $('calcOutDate').min = inD;
+
+      const pets = Math.max(1, Number($('calcPets').value) || 1);
+      const needPickup = $('calcNeedPickup').checked, needDropoff = $('calcNeedDropoff').checked;
+      const rate = Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE);
+      const pCost = Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST);
+      const dCost = Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST);
+
+      const dur = calcStayHoursAndDays(inD, inT, outD, outT);
+      const fin = computeFinancials({ dogsCount:pets, days:dur.days, dailyRate:rate, needsPickup:needPickup, pickupCost:pCost, needsDropoff:needDropoff, dropoffCost:dCost, discountPercent:0, amountPaid:0 });
+
+      $('calcPickupPriceTag').textContent = money(pCost);
+      $('calcDropoffPriceTag').textContent = money(dCost);
+      $('calcRateLabel').textContent = money(rate);
+      $('calcTariffSyncBadge').textContent = publicSettingsLoadedFromDb ? '✓ Tarifas en vivo (Panel Config.)' : 'Tarifas estimadas';
+
+      if (dur.invalidRange) $('calcHoursLabel').textContent = 'Horario de salida menor al de entrada (mín. 1 día)';
+      else {
+        const extraTxt = dur.extraHours > 0 ? ` (${dur.fullDays}d + ${dur.extraHours}h → excede 24h)` : '';
+        $('calcHoursLabel').textContent = `${dur.totalHours} hs${extraTxt} → ${dur.days} ${dur.days===1?'día':'días'}`;
+      }
+      $('calcStaySubLabel').textContent = `${money(fin.stayTotal)} (${pets} ${pets===1?'perro':'perros'} × ${dur.days} ${dur.days===1?'día':'días'})`;
+      if (fin.transferTotal > 0) { $('calcTransferSubRow').classList.remove('hidden'); $('calcTransferSubLabel').textContent = money(fin.transferTotal); }
+      else $('calcTransferSubRow').classList.add('hidden');
+
+      $('calcTotalLabel').textContent = money(fin.finalTotal);
+      $('calcRuleHint').textContent = dur.extraHours > 0
+        ? `* Como la estadía supera las ${dur.fullDays*24} hs (${dur.totalHours} hs totales), por regla de 24 hs se cobran ${dur.days} días.`
+        : `* Cálculo exacto por bloques de 24 hs. Descuentos especiales se coordinan por WhatsApp.`;
+    }
+
+    function applyCalcToReservation() {
+      $('pbCheckIn').value = $('calcInDate').value || todayStr();
+      $('pbInTime').value = $('calcInTime').value || '09:00';
+      $('pbCheckOut').value = $('calcOutDate').value || $('pbCheckIn').value;
+      $('pbOutTime').value = $('calcOutTime').value || '09:00';
+      $('pbPetsCount').value = Math.max(1, Number($('calcPets').value) || 1);
+      $('pbNeedPickup').checked = $('calcNeedPickup').checked;
+      $('pbNeedDropoff').checked = $('calcNeedDropoff').checked;
+      syncPublicFormDates();
+      $('reservar').scrollIntoView({ behavior:'smooth' });
+      $('pbOwner').focus();
+    }
+
+    function syncPublicFormDates() {
+      const inEl = $('pbCheckIn'), outEl = $('pbCheckOut');
+      if (!inEl.value) inEl.value = todayStr();
+      if (!outEl.value || outEl.value < inEl.value) outEl.value = inEl.value;
+      outEl.min = inEl.value;
+      const dur = calcStayHoursAndDays(inEl.value, $('pbInTime').value || '09:00', outEl.value, $('pbOutTime').value || '09:00');
+      const pets = Math.max(1, Number($('pbPetsCount').value) || 1);
+      const fin = computeFinancials({ dogsCount:pets, days:dur.days, dailyRate:Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE), needsPickup:$('pbNeedPickup').checked, pickupCost:Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST), needsDropoff:$('pbNeedDropoff').checked, dropoffCost:Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST), discountPercent:0, amountPaid:0 });
+      const trText = fin.transferTotal > 0 ? ` + Traslados ${money(fin.transferTotal)}` : '';
+      $('pbEstimatePreview').textContent = `${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'} (${pets} ${pets===1?'perro':'perros'}${trText}) · Est. ${money(fin.finalTotal)}`;
+    }
+
+    function submitPublicWhatsAppBooking(e) {
+      e.preventDefault();
+      const owner = $('pbOwner').value.trim(), phone = $('pbPhone').value.trim(), petName = $('pbPetName').value.trim(), breed = $('pbBreed').value.trim(), age = $('pbAge').value.trim();
+      const petsCount = Math.max(1, Number($('pbPetsCount').value) || 1), checkIn = $('pbCheckIn').value, inTime = $('pbInTime').value || '09:00', checkOut = $('pbCheckOut').value, outTime = $('pbOutTime').value || '09:00';
+      const needPickup = $('pbNeedPickup').checked, needDropoff = $('pbNeedDropoff').checked, notes = $('pbNotes').value.trim();
+      const dur = calcStayHoursAndDays(checkIn, inTime, checkOut, outTime);
+      if (dur.invalidRange) { alert('El horario/fecha de salida no puede ser anterior al de ingreso.'); return; }
+      const fin = computeFinancials({ dogsCount:petsCount, days:dur.days, dailyRate:Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE), needsPickup:needPickup, pickupCost:Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST), needsDropoff:needDropoff, dropoffCost:Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST), discountPercent:0, amountPaid:0 });
+      const trasladosTxt = [needPickup ? `Ida (${money(fin.pickupCost)})` : '', needDropoff ? `Vuelta (${money(fin.dropoffCost)})` : ''].filter(Boolean).join(' + ') || 'No requiere';
+      const msg = [
+        `🐾 *Solicitud de Reserva — ${appState.settings.kennelName || 'Mi mejor amigo'}*`, '',
+        `👤 *Propietario:* ${owner}`, `📞 *Teléfono:* ${phone}`, `🐶 *Mascota:* ${petName} (Cant. perros: ${petsCount})`,
+        `🏷️ *Raza:* ${breed}`, `🎂 *Edad:* ${age}`, `📅 *Ingreso:* ${formatDisplayDate(checkIn)} a las ${inTime} hs`,
+        `📅 *Salida:* ${formatDisplayDate(checkOut)} a las ${outTime} hs`, `⏱️ *Duración:* ${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'} (regla 24 hs)`,
+        `🚐 *Traslados:* ${trasladosTxt}`, `💰 *Total estimado:* ${money(fin.finalTotal)}`, notes ? `📝 *Observaciones:* ${notes}` : ''
+      ].filter(Boolean).join('\n');
+      const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+      const fb = $('pbWaFallback');
+      fb.innerHTML = `✅ ¡Solicitud lista! Si WhatsApp no se abrió automáticamente, <a href="${waUrl}" target="_blank" rel="noopener" style="font-weight:700; text-decoration:underline;">haz clic aquí para enviar tu reserva</a>.`;
+      fb.classList.remove('hidden');
+      window.open(waUrl, '_blank', 'noopener');
+    }
+
+    function showAdminLogin() { $('publicSite').classList.add('hidden'); $('loginView').classList.remove('hidden'); window.scrollTo({ top:0 }); }
+    function hideAdminLogin() { $('loginView').classList.add('hidden'); $('publicSite').classList.remove('hidden'); }
+    function previewPublicSite() { $('appShell').classList.add('hidden'); $('publicSite').classList.remove('hidden'); updatePublicCalculator(); syncPublicFormDates(); window.scrollTo({ top:0 }); }
+
+    /* ============================================================
+       SUPABASE MAPPERS, LOAD & REALTIME SYNC
+    ============================================================ */
+    let appState = { settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST }, clients:[], dogs:[], bookings:[] };
+
+    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST) });
+    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), updated_at:new Date().toISOString() });
+    const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
+    const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
+    const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
+    const dogToRow = (d) => ({ id:d.id, client_id:d.clientId, name:d.name, photo:d.photo||'', breed:d.breed||'', dob:d.dob||'', age_text:d.ageText||'', sex:d.sex||'Macho', vet_info:d.vetInfo||'', notes:d.notes||'' });
+    const bookingFromRow = (r) => ({ id:r.id, clientId:r.client_id, dogIds:Array.isArray(r.dog_ids)?r.dog_ids:[], checkInDate:r.check_in_date, checkInTime:r.check_in_time||'09:00', checkOutDate:r.check_out_date, checkOutTime:r.check_out_time||'09:00', days:Number(r.days||1), dailyRate:Number(r.daily_rate||0), stayTotal:Number(r.stay_total||0), transferTotal:Number(r.transfer_total||0), grossSubtotal:Number(r.gross_subtotal||0), discountPercent:Number(r.discount_percent||0), discountAmount:Number(r.discount_amount||0), finalTotal:Number(r.final_total||0), paymentStatus:r.payment_status||'Pendiente', amountPaid:Number(r.amount_paid||0), paymentDate:r.payment_date||'', paymentMethod:r.payment_method||'Efectivo', balanceDue:Number(r.balance_due||0), notes:r.notes||'', status:r.status||'Reservado', actualCheckIn:r.actual_check_in||'', actualCheckOut:r.actual_check_out||'', transfer:r.transfer||{} });
+    const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
+
+    async function loadAllFromSupabase() {
+      const [resSet, resCli, resDog, resBook] = await Promise.all([
+        sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
+        sb.from('clients').select('*').order('name'),
+        sb.from('dogs').select('*').order('name'),
+        sb.from('bookings').select('*').order('check_in_date', { ascending:false })
+      ]);
+      const err = resSet.error || resCli.error || resDog.error || resBook.error;
+      if (err) { alert('Error conectando con Supabase: ' + err.message); return; }
+      if (resSet.data) { appState.settings = settingsFromRow(resSet.data); publicSettingsLoadedFromDb = true; }
+      appState.clients = (resCli.data || []).map(clientFromRow);
+      appState.dogs = (resDog.data || []).map(dogFromRow);
+      appState.bookings = (resBook.data || []).map(bookingFromRow);
+      updateBranding(); updatePublicCalculator(); syncPublicFormDates();
+    }
+
+    function setRealtimeStatus(connected) {
+      const badge = $('realtimeBadge'); if (!badge) return;
+      badge.className = connected ? 'rt-pill' : 'rt-pill offline';
+      badge.innerHTML = connected ? '🟢 Supabase en tiempo real' : '🟡 Reconectando...';
+    }
+    function upsertLocal(arr, item) { const idx = arr.findIndex(x => x.id === item.id); if (idx >= 0) arr[idx] = item; else arr.push(item); }
+    function safeRefreshAdminView() { if (currentView === 'directorio' && document.activeElement?.id === 'dirSearchInput') { updateDirectoryResults(); return; } renderCurrentView(); }
+
+    function subscribeRealtime() {
+      if (realtimeChannel) sb.removeChannel(realtimeChannel);
+      realtimeChannel = sb.channel('mma-realtime-sync')
+        .on('postgres_changes', { event:'*', schema:'public', table:'app_settings' }, (p) => {
+          if (p.new) { appState.settings = settingsFromRow(p.new); publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates(); if (currentView === 'configuracion') renderCurrentView(); }
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'clients' }, (p) => {
+          if (p.eventType === 'DELETE') { const id = p.old.id; appState.clients = appState.clients.filter(c => c.id !== id); appState.dogs = appState.dogs.filter(d => d.clientId !== id); appState.bookings = appState.bookings.filter(b => b.clientId !== id); }
+          else if (p.new) upsertLocal(appState.clients, clientFromRow(p.new));
+          safeRefreshAdminView();
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'dogs' }, (p) => {
+          if (p.eventType === 'DELETE') appState.dogs = appState.dogs.filter(d => d.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.dogs, dogFromRow(p.new));
+          safeRefreshAdminView();
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'bookings' }, (p) => {
+          if (p.eventType === 'DELETE') appState.bookings = appState.bookings.filter(b => b.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.bookings, bookingFromRow(p.new));
+          safeRefreshAdminView();
+        })
+        .subscribe((status) => setRealtimeStatus(status === 'SUBSCRIBED'));
+    }
+
+    /* ============================================================
+       NAVEGACIÓN Y VISTAS DEL PANEL ADMINISTRATIVO
+    ============================================================ */
+    let currentView = 'inicio', calendarMode = 'month', calendarCursor = todayStr(), transferDateFilter = todayStr();
+    let directoryTab = 'clientes', directoryQuery = '', historyQuery = '', historyDogFilter = 'all';
+    let billingMonth = new Date().getMonth() + 1, billingYear = new Date().getFullYear();
+
+    const getClient = (id) => appState.clients.find(c => c.id === id);
+    const getDog = (id) => appState.dogs.find(d => d.id === id);
+    const getDogsByClient = (id) => appState.dogs.filter(d => d.clientId === id);
+    const getBookingDogs = (b) => (b.dogIds || []).map(id => getDog(id)).filter(Boolean);
+    const getBookingDogNames = (b) => { const n = getBookingDogs(b).map(d => d.name); return n.length ? n.join(', ') : 'Sin perro asignado'; };
+
+    function renderBookingCostBreakdown(b) {
+      return `<div class="mini-cost-grid"><span>Estadía: <strong>${money(b.stayTotal)}</strong></span><span>Traslados: <strong>${money(b.transferTotal)}</strong></span>${b.discountAmount>0?`<span style="color:var(--amber);">Desc. (${b.discountPercent}%): <strong>-${money(b.discountAmount)}</strong></span>`:''}<span>Total: <strong>${money(b.finalTotal)}</strong></span><span>Abonado: <strong>${money(b.amountPaid)}</strong></span><span style="color:${b.balanceDue>0?'var(--danger)':'var(--sage)'};">Saldo: <strong>${money(b.balanceDue)}</strong></span></div>`;
+    }
+
+    function updateBranding() {
+      const name = appState.settings.kennelName || 'Mi mejor amigo';
+      $('pubBrandName').textContent = name; $('loginBrandName').textContent = name; $('sidebarBrandName').textContent = name;
+      if (currentSessionUser) $('currentUserLabel').textContent = currentSessionUser.email;
+    }
+
+    function renderMenus() {
+      $('sidebarNav').innerHTML = MENU_ITEMS.map(m => `<button class="nav-item ${currentView===m.id?'active':''}" onclick="navigate('${m.id}')"><span class="nav-icon">${m.icon}</span><span>${m.label}</span></button>`).join('');
+      $('bottomNav').innerHTML = ['inicio','agenda','guarderia','directorio','facturacion'].map(id => {
+        const m = MENU_ITEMS.find(x => x.id === id);
+        return `<button class="bottom-nav-btn ${currentView===m.id?'active':''}" onclick="navigate('${m.id}')"><span>${m.icon}</span><span>${m.short}</span></button>`;
+      }).join('');
+    }
+    function closeMobileDrawer() { $('sidebar').classList.remove('open'); $('drawerBackdrop').classList.remove('show'); }
+
+    function navigate(viewId) {
+      currentView = viewId; closeMobileDrawer();
+      const meta = MENU_ITEMS.find(m => m.id === viewId) || MENU_ITEMS[0];
+      $('pageTitle').textContent = meta.label; $('pageSubtitle').textContent = meta.subtitle;
+      renderMenus(); renderCurrentView(); window.scrollTo({ top:0, behavior:'smooth' });
+    }
+
+    function renderCurrentView() {
+      const c = $('mainContent');
+      if (currentView==='inicio') c.innerHTML = renderDashboardView();
+      else if (currentView==='agenda') c.innerHTML = renderAgendaView();
+      else if (currentView==='guarderia') c.innerHTML = renderGuarderiaView();
+      else if (currentView==='directorio') c.innerHTML = renderDirectoryView();
+      else if (currentView==='traslados') c.innerHTML = renderTransfersView();
+      else if (currentView==='facturacion') c.innerHTML = renderBillingView();
+      else if (currentView==='reportes') c.innerHTML = renderReportsView();
+      else if (currentView==='historial') c.innerHTML = renderHistoryView();
+      else if (currentView==='configuracion') c.innerHTML = renderSettingsView();
+    }
+
+    function getDashboardMetrics() {
+      const today = todayStr(), ym = today.slice(0,7), active = appState.bookings.filter(b => b.status !== 'Cancelado');
+      const currentlyInBookings = active.filter(b => b.status === 'Ingresado a la guardería');
+      const currentlyInDogsCount = currentlyInBookings.reduce((s,b) => s + (b.dogIds?.length||0), 0);
+      const nextCheckIns = active.filter(b => b.checkInDate >= today && (b.status==='Reservado'||b.status==='Confirmado')).sort((a,b)=>a.checkInDate.localeCompare(b.checkInDate));
+      const nextCheckOuts = active.filter(b => b.checkOutDate >= today && b.status !== 'Finalizado').sort((a,b)=>a.checkOutDate.localeCompare(b.checkOutDate));
+      const monthBookings = active.filter(b => b.checkInDate.slice(0,7) === ym);
+      const monthBilled = monthBookings.reduce((s,b) => s+Number(b.finalTotal||0), 0), monthCollected = monthBookings.reduce((s,b) => s+Number(b.amountPaid||0), 0), monthTransfers = monthBookings.reduce((s,b) => s+Number(b.transferTotal||0), 0);
+      const unpaidBookings = active.filter(b => Number(b.balanceDue||0) > 0), totalPendingBalance = unpaidBookings.reduce((s,b) => s+Number(b.balanceDue||0), 0);
+      const pendingTransfers = [];
+      active.forEach(b => {
+        if (b.status === 'Finalizado' && b.checkOutDate < today) return;
+        const t = b.transfer || {};
+        if (t.needsPickup && t.pickupStatus !== 'Realizado') pendingTransfers.push({ booking:b, type:'pickup', date:b.checkInDate, time:t.pickupTime, status:t.pickupStatus, address:t.pickupAddress, cost:t.pickupCost });
+        if (t.needsDropoff && t.dropoffStatus !== 'Realizado') pendingTransfers.push({ booking:b, type:'dropoff', date:b.checkOutDate, time:t.dropoffTime, status:t.dropoffStatus, address:t.dropoffAddress, cost:t.dropoffCost });
+      });
+      pendingTransfers.sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
+      return { currentlyInBookings, currentlyInDogsCount, nextCheckIns, nextCheckOuts, monthBilled, monthCollected, monthTransfers, unpaidBookings, totalPendingBalance, pendingTransfers };
+    }
+
+    function renderDashboardView() {
+      const m = getDashboardMetrics(), today = todayStr();
+      return `
+        ${appState.clients.length===0?`<div class="card" style="margin-bottom:18px;background:var(--primary-soft);border-color:var(--primary);"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;"><div><strong>👋 ¡Conectado a Supabase!</strong><div class="muted">Tu base en la nube está vacía. Agrega tu primer cliente o carga datos de ejemplo.</div></div><button class="btn btn-primary btn-sm" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button></div></div>`:''}
+        <div class="stats-grid">
+          <div class="stat-card" onclick="navigate('guarderia')"><div><div class="stat-label">Perros hospedados hoy</div><div class="stat-value" style="color:var(--sage);">${m.currentlyInDogsCount}</div><div class="stat-sub">${m.currentlyInBookings.length} estadías activas</div></div><div class="stat-icon" style="background:var(--sage-soft);color:var(--sage);">🐕</div></div>
+          <div class="stat-card" onclick="navigate('facturacion')"><div><div class="stat-label">Ingresos del mes (cobrado)</div><div class="stat-value" style="color:var(--blue);">${money(m.monthCollected)}</div><div class="stat-sub">Facturado: ${money(m.monthBilled)} (inc. ${money(m.monthTransfers)} traslados)</div></div><div class="stat-icon" style="background:var(--blue-soft);color:var(--blue);">💰</div></div>
+          <div class="stat-card" onclick="navigate('facturacion')"><div><div class="stat-label">Cobros pendientes</div><div class="stat-value" style="color:var(--danger);">${money(m.totalPendingBalance)}</div><div class="stat-sub">${m.unpaidBookings.length} reservas con saldo</div></div><div class="stat-icon" style="background:var(--danger-soft);color:var(--danger);">🧾</div></div>
+          <div class="stat-card" onclick="navigate('guarderia')"><div><div class="stat-label">Próximos retiros</div><div class="stat-value" style="color:var(--purple);">${m.nextCheckOuts.length}</div><div class="stat-sub">Hoy: ${m.nextCheckOuts.filter(b=>b.checkOutDate===today).length}</div></div><div class="stat-icon" style="background:var(--purple-soft);color:var(--purple);">📤</div></div>
+          <div class="stat-card" onclick="navigate('guarderia')"><div><div class="stat-label">Próximos ingresos</div><div class="stat-value" style="color:var(--amber);">${m.nextCheckIns.length}</div><div class="stat-sub">Hoy: ${m.nextCheckIns.filter(b=>b.checkInDate===today).length}</div></div><div class="stat-icon" style="background:var(--amber-soft);color:var(--amber);">📥</div></div>
+          <div class="stat-card" onclick="navigate('traslados')"><div><div class="stat-label">Traslados pendientes</div><div class="stat-value" style="color:var(--primary);">${m.pendingTransfers.length}</div><div class="stat-sub">${appState.clients.length} clientes · ${appState.dogs.length} perros</div></div><div class="stat-icon" style="background:var(--primary-soft);color:var(--primary);">🚐</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><div class="card-header"><div class="card-title">📥 Próximos ingresos</div><button class="btn btn-secondary btn-sm" onclick="navigate('guarderia')">Ir a guardería →</button></div><div class="list-stack">${m.nextCheckIns.length===0?`<div class="empty-state">No hay próximos ingresos agendados.</div>`:m.nextCheckIns.slice(0,5).map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b);return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0],'avatar-sm')}<div style="flex:1;"><strong>${escapeHtml(getBookingDogNames(b))}</strong> <span class="badge ${b.checkInDate===today?'badge-confirmado':'badge-reservado'}">${b.checkInDate===today?'Hoy':formatDisplayDate(b.checkInDate)} · ${escapeHtml(b.checkInTime)}</span><div class="muted">${escapeHtml(cli?.name||'')}</div>${renderBookingCostBreakdown(b)}</div></div>${b.checkInDate===today?`<button class="btn btn-sage btn-sm" onclick="quickCheckIn('${b.id}')">Ingresar</button>`:`<button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Ver</button>`}</div>`;}).join('')}</div></div>
+          <div class="card"><div class="card-header"><div class="card-title">📤 Próximos retiros</div><button class="btn btn-secondary btn-sm" onclick="navigate('guarderia')">Control diario →</button></div><div class="list-stack">${m.nextCheckOuts.length===0?`<div class="empty-state">No hay retiros pendientes próximos.</div>`:m.nextCheckOuts.slice(0,5).map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b);return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0],'avatar-sm')}<div style="flex:1;"><strong>${escapeHtml(getBookingDogNames(b))}</strong> <span class="badge ${b.checkOutDate===today?'badge-pendiente':'badge-finalizado'}">${b.checkOutDate===today?'Hoy':formatDisplayDate(b.checkOutDate)} · ${escapeHtml(b.checkOutTime)}</span><div class="muted">${escapeHtml(cli?.name||'')}</div>${renderBookingCostBreakdown(b)}</div></div>${b.status==='Ingresado a la guardería'?`<button class="btn btn-primary btn-sm" onclick="quickCheckOut('${b.id}')">Salida</button>`:`<button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Ver</button>`}</div>`;}).join('')}</div></div>
+        </div>
+        <div class="card" style="margin-top:16px;"><div class="card-header"><div class="card-title">🧾 Reservas con saldo pendiente de cobro</div><button class="btn btn-secondary btn-sm" onclick="navigate('facturacion')">Ver Facturación Mensual →</button></div>${m.unpaidBookings.length===0?`<div class="empty-state">¡Excelente! No hay saldos pendientes de cobro.</div>`:`<div class="list-stack">${m.unpaidBookings.slice(0,5).map(b=>`<div class="list-row"><div style="flex:1;"><strong>${escapeHtml(getClient(b.clientId)?.name||'')}</strong> · ${escapeHtml(getBookingDogNames(b))} (${formatDisplayDate(b.checkInDate)} al ${formatDisplayDate(b.checkOutDate)})${renderBookingCostBreakdown(b)}</div><button class="btn btn-sage btn-sm" onclick="openQuickPaymentModal('${b.id}')">Registrar pago</button></div>`).join('')}</div>`}</div>
+      `;
+    }
+
+    function shiftCalendar(step) { const d = parseLocalDate(calendarCursor); if (calendarMode==='day') d.setDate(d.getDate()+step); else if (calendarMode==='week') d.setDate(d.getDate()+step*7); else d.setMonth(d.getMonth()+step); calendarCursor = formatDateStr(d); renderCurrentView(); }
+    function setCalendarMode(m) { calendarMode = m; renderCurrentView(); }
+    const bookingsForDate = (dStr) => appState.bookings.filter(b => b.status !== 'Cancelado' && b.checkInDate <= dStr && b.checkOutDate >= dStr);
+
+    function renderAgendaView() {
+      const cur = parseLocalDate(calendarCursor);
+      let titleLabel = `${MONTH_NAMES[cur.getMonth()]} ${cur.getFullYear()}`;
+      if (calendarMode === 'day') titleLabel = `Día ${formatDisplayDate(calendarCursor)}`;
+      else if (calendarMode === 'week') { const dow = (cur.getDay()+6)%7, s = new Date(cur); s.setDate(cur.getDate()-dow); const e = new Date(s); e.setDate(s.getDate()+6); titleLabel = `Semana ${formatDisplayDate(formatDateStr(s))} al ${formatDisplayDate(formatDateStr(e))}`; }
+      const bodyHtml = calendarMode === 'month' ? renderMonthCalendar(cur) : (calendarMode === 'week' ? renderWeekCalendar(cur) : renderDayCalendar(calendarCursor));
+      return `<div class="card"><div class="cal-toolbar"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="shiftCalendar(-1)">◀</button><button class="btn btn-secondary btn-sm" onclick="calendarCursor=todayStr();renderCurrentView();">Hoy</button><button class="btn btn-secondary btn-sm" onclick="shiftCalendar(1)">▶</button><strong style="font-size:1.05rem;margin-left:6px;">${titleLabel}</strong></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><div class="seg-control"><button class="seg-btn ${calendarMode==='day'?'active':''}" onclick="setCalendarMode('day')">Día</button><button class="seg-btn ${calendarMode==='week'?'active':''}" onclick="setCalendarMode('week')">Semana</button><button class="seg-btn ${calendarMode==='month'?'active':''}" onclick="setCalendarMode('month')">Mes</button></div><button class="btn btn-primary btn-sm" onclick="openBookingModal(null,'${calendarCursor}')">+ Nueva reserva</button></div></div>${bodyHtml}</div>`;
+    }
+
+    function renderMonthCalendar(cur) {
+      const year = cur.getFullYear(), month = cur.getMonth(), first = new Date(year,month,1), offset = (first.getDay()+6)%7, start = new Date(year,month,1-offset), today = todayStr();
+      let cells = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(w=>`<div class="cal-weekday">${w}</div>`).join('');
+      for (let i=0;i<42;i++) {
+        const d = new Date(start); d.setDate(start.getDate()+i); const dStr = formatDateStr(d), list = bookingsForDate(dStr);
+        cells += `<div class="cal-cell ${d.getMonth()===month?'':'other-month'} ${dStr===today?'today':''}" onclick="calendarCursor='${dStr}';setCalendarMode('day');"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="cal-day-num">${d.getDate()}</span>${list.length>0?`<span class="muted" style="font-size:.7rem;">${list.length}</span>`:''}</div>${list.slice(0,3).map(b=>`<div class="cal-pill ${bookingBadgeClass(b.status)}" onclick="event.stopPropagation();openBookingModal('${b.id}')">${b.checkInDate===dStr?'📥 ':(b.checkOutDate===dStr?'📤 ':'')}${escapeHtml(getBookingDogNames(b))}</div>`).join('')}${list.length>3?`<div class="muted" style="font-size:.68rem;">+${list.length-3} más</div>`:''}</div>`;
+      }
+      return `<div class="cal-month-grid">${cells}</div>`;
+    }
+
+    function renderWeekCalendar(cur) {
+      const dow = (cur.getDay()+6)%7, start = new Date(cur); start.setDate(cur.getDate()-dow); const names = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'], today = todayStr();
+      let cols = '';
+      for (let i=0;i<7;i++) {
+        const d = new Date(start); d.setDate(start.getDate()+i); const dStr = formatDateStr(d), list = bookingsForDate(dStr);
+        cols += `<div class="cal-week-col ${dStr===today?'today':''}"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:6px;"><strong>${names[i]} ${d.getDate()}/${d.getMonth()+1}</strong><button class="btn btn-secondary btn-sm" style="padding:2px 7px;" onclick="openBookingModal(null,'${dStr}')">+</button></div>${list.length===0?`<span class="muted" style="font-size:.8rem;">Sin reservas</span>`:list.map(b=>`<div style="padding:8px;border-radius:9px;border:1px solid var(--border);cursor:pointer;background:var(--bg);" onclick="openBookingModal('${b.id}')"><div style="font-weight:700;font-size:.84rem;">${escapeHtml(getBookingDogNames(b))}</div><div class="muted" style="font-size:.74rem;">${b.checkInDate===dStr?'📥 Ingreso':(b.checkOutDate===dStr?'📤 Salida':'🐾 Estadía')} · ${money(b.finalTotal)}</div><span class="badge ${bookingBadgeClass(b.status)}" style="margin-top:4px;">${b.status}</span></div>`).join('')}</div>`;
+      }
+      return `<div class="cal-week-grid">${cols}</div>`;
+    }
+
+    function renderDayCalendar(dateStr) {
+      const list = appState.bookings.filter(b => b.checkInDate <= dateStr && b.checkOutDate >= dateStr);
+      if (list.length === 0) return `<div class="empty-state">No hay reservas para el ${formatDisplayDate(dateStr)}.<br/><br/><button class="btn btn-primary btn-sm" onclick="openBookingModal(null,'${dateStr}')">+ Crear reserva</button></div>`;
+      return `<div class="list-stack">${list.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b);return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0])}<div style="flex:1;"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${escapeHtml(getBookingDogNames(b))}</strong><span class="badge ${bookingBadgeClass(b.status)}">${b.status}</span><span class="badge ${paymentBadgeClass(b.paymentStatus)}">${b.paymentStatus}</span></div><div class="muted">Cliente: ${escapeHtml(cli?.name||'')} · Del ${formatDisplayDate(b.checkInDate)} (${b.checkInTime}) al ${formatDisplayDate(b.checkOutDate)} (${b.checkOutTime}) · ${b.days} días</div>${renderBookingCostBreakdown(b)}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-secondary btn-sm" onclick="exportInvoicePdf('${b.id}')">📄 Factura PDF</button><button class="btn btn-primary btn-sm" onclick="openBookingModal('${b.id}')">Ficha / Editar</button></div></div>`;}).join('')}</div>`;
+    }
+
+    function renderGuarderiaView() {
+      const today = todayStr(), alojados = appState.bookings.filter(b => b.status === 'Ingresado a la guardería'), ingresosHoy = appState.bookings.filter(b => b.checkInDate === today && (b.status==='Reservado'||b.status==='Confirmado'));
+      return `
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header"><div><div class="card-title">🐕 Estadías actualmente alojadas (${alojados.length})</div><div class="muted">Control de perros hospedados, costos, saldos y salida real.</div></div><button class="btn btn-primary btn-sm" onclick="openBookingModal()">+ Nueva reserva</button></div>
+          ${alojados.length===0?`<div class="empty-state">No hay perros alojados en este momento.</div>`:`<div class="grid-3">${alojados.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b),overdue=b.checkOutDate<today,leavesToday=b.checkOutDate===today;return `<div class="card" style="padding:15px;border-color:${overdue?'var(--danger)':(leavesToday?'var(--amber)':'var(--border)')};"><div style="display:flex;gap:11px;align-items:center;margin-bottom:10px;">${renderAvatar(dogs[0])}<div style="min-width:0;flex:1;"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><strong>${escapeHtml(getBookingDogNames(b))}</strong>${overdue?`<span class="badge badge-cancelado">Salida atrasada</span>`:(leavesToday?`<span class="badge badge-pendiente">Sale hoy</span>`:`<span class="badge badge-ingresado">Alojado (${dogs.length})</span>`)}</div><div class="muted">${escapeHtml(cli?.name||'')} · <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'')}</a></div></div></div><div style="font-size:.84rem;display:flex;flex-direction:column;gap:4px;margin-bottom:11px;"><div><strong>Ingreso:</strong> ${formatDisplayDate(b.checkInDate)} (${b.actualCheckIn?b.actualCheckIn.split(' ')[1]:b.checkInTime})</div><div><strong>Salida prevista:</strong> ${formatDisplayDate(b.checkOutDate)} (${b.checkOutTime})</div>${renderBookingCostBreakdown(b)}${dogs.some(d=>d.vetInfo)?`<div style="background:var(--amber-soft);padding:6px 8px;border-radius:8px;font-size:.79rem;">⚕️ ${escapeHtml(dogs.map(d=>d.vetInfo?`${d.name}: ${d.vetInfo}`:'').filter(Boolean).join(' | '))}</div>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="quickCheckOut('${b.id}')">✓ Salida real</button>${b.balanceDue>0?`<button class="btn btn-sage btn-sm" onclick="openQuickPaymentModal('${b.id}')">💳 Cobrar</button>`:''}<button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Editar</button></div></div>`;}).join('')}</div>`}
+        </div>
+        <div class="card"><div class="card-header"><div class="card-title">📥 Ingresos programados para hoy (${ingresosHoy.length})</div></div>${ingresosHoy.length===0?`<div class="empty-state">No hay ingresos pendientes de registrar para hoy.</div>`:`<div class="list-stack">${ingresosHoy.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b);return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0],'avatar-sm')}<div style="flex:1;"><strong>${escapeHtml(getBookingDogNames(b))}</strong> <span class="badge ${bookingBadgeClass(b.status)}">${b.status}</span><div class="muted">${escapeHtml(cli?.name||'')} · Hora: ${b.checkInTime}</div>${renderBookingCostBreakdown(b)}</div></div><div style="display:flex;gap:8px;"><button class="btn btn-sage btn-sm" onclick="quickCheckIn('${b.id}')">✓ Registrar ingreso real</button><button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Editar</button></div></div>`;}).join('')}</div>`}</div>
+      `;
+    }
+
+    async function quickCheckIn(id) {
+      const now = new Date(), actual = `${todayStr()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+      const { error } = await sb.from('bookings').update({ status:'Ingresado a la guardería', actual_check_in:actual }).eq('id', id);
+      if (error) { alert('Error: '+error.message); return; }
+      const b = appState.bookings.find(x => x.id === id); if (b) { b.status = 'Ingresado a la guardería'; b.actualCheckIn = actual; }
+      toast('Ingreso registrado en Supabase'); renderCurrentView();
+    }
+    async function quickCheckOut(id) {
+      const now = new Date(), actual = `${todayStr()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+      const { error } = await sb.from('bookings').update({ status:'Finalizado', actual_check_out:actual }).eq('id', id);
+      if (error) { alert('Error: '+error.message); return; }
+      const b = appState.bookings.find(x => x.id === id); if (b) { b.status = 'Finalizado'; b.actualCheckOut = actual; }
+      toast('Salida registrada en Supabase'); renderCurrentView();
+    }
+
+    function renderDirectoryView() {
+      return `<div class="card" style="margin-bottom:16px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div class="seg-control"><button class="seg-btn ${directoryTab==='clientes'?'active':''}" onclick="directoryTab='clientes';renderCurrentView();">Clientes (${appState.clients.length})</button><button class="seg-btn ${directoryTab==='perros'?'active':''}" onclick="directoryTab='perros';renderCurrentView();">Todos los perros (${appState.dogs.length})</button></div><div class="search-box"><span>🔍</span><input id="dirSearchInput" type="text" value="${escapeHtml(directoryQuery)}" placeholder="Buscar por cliente, perro, teléfono o dirección..." oninput="directoryQuery=this.value;updateDirectoryResults();" />${directoryQuery?`<button class="btn-sm" onclick="directoryQuery='';renderCurrentView();">✕</button>`:''}</div><button class="btn btn-secondary btn-sm" onclick="exportClientsAndDogsExcel()">📥 Excel</button><button class="btn btn-secondary btn-sm" onclick="exportClientsAndDogsPdf()">📄 PDF</button><button class="btn btn-primary btn-sm" onclick="openClientModal()">+ Nuevo cliente</button></div></div><div id="directoryResults">${renderDirectoryContent()}</div>`;
+    }
+    function updateDirectoryResults() { const el = $('directoryResults'); if (el) el.innerHTML = renderDirectoryContent(); }
+    function renderDirectoryContent() {
+      const q = directoryQuery.trim().toLowerCase();
+      if (directoryTab === 'clientes') {
+        const list = appState.clients.filter(c => !q || [c.name,c.phone,c.address,...getDogsByClient(c.id).flatMap(d=>[d.name,d.breed])].some(v=>(v||'').toLowerCase().includes(q)));
+        if (list.length === 0) return `<div class="empty-state">No se encontraron clientes con ese criterio.</div>`;
+        return `<div class="grid-3">${list.map(cli=>{const dogs=getDogsByClient(cli.id),stays=appState.bookings.filter(b=>b.clientId===cli.id&&b.status!=='Cancelado').length;return `<div class="card" style="display:flex;flex-direction:column;gap:10px;"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><div><strong style="font-size:1.05rem;">${escapeHtml(cli.name)}</strong><div class="muted">📞 <a href="tel:${escapeHtml(cli.phone)}">${escapeHtml(cli.phone)}</a></div><div class="muted">📍 ${escapeHtml(cli.address||'Sin dirección')}</div></div><span class="badge badge-confirmado">${dogs.length} ${dogs.length===1?'perro':'perros'}</span></div><div style="border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:6px;"><div class="muted" style="font-size:.78rem;font-weight:700;">Perros asociados:</div>${dogs.length===0?`<div class="muted" style="font-size:.82rem;">Sin perros registrados aún.</div>`:dogs.map(d=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--surface-soft);border-radius:9px;"><div style="display:flex;align-items:center;gap:8px;cursor:pointer;" onclick="openDogProfile('${d.id}')">${renderAvatar(d,'avatar-sm')}<div><strong style="font-size:.86rem;">${escapeHtml(d.name)}</strong><div class="muted" style="font-size:.75rem;">${escapeHtml(d.breed||'Mestizo')} · ${d.ageText?escapeHtml(d.ageText):calcAgeLabel(d.dob)}</div></div></div><button class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openDogModal('${d.id}')">✏️</button></div>`).join('')}</div><div class="muted" style="font-size:.8rem;">Estadías realizadas: <strong>${stays}</strong></div><div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="openClientProfile('${cli.id}')">Ver cliente</button><button class="btn btn-sage btn-sm" onclick="openDogModal(null,'${cli.id}')">+ Perro</button><button class="btn btn-secondary btn-sm" onclick="openClientModal('${cli.id}')">Editar</button></div></div>`;}).join('')}</div>`;
+      }
+      const dogs = appState.dogs.filter(d => { if (!q) return true; const cli = getClient(d.clientId); return [d.name,d.breed,cli?.name,cli?.phone,cli?.address].some(v=>(v||'').toLowerCase().includes(q)); });
+      if (dogs.length === 0) return `<div class="empty-state">No se encontraron perros con ese criterio.</div>`;
+      return `<div class="grid-3">${dogs.map(dog=>{const cli=getClient(dog.clientId),cnt=getDogsByClient(dog.clientId).length;return `<div class="card" style="display:flex;flex-direction:column;gap:10px;"><div style="display:flex;gap:11px;align-items:center;">${renderAvatar(dog)}<div><strong style="font-size:1.03rem;">${escapeHtml(dog.name)}</strong><div class="muted">${escapeHtml(dog.breed||'Raza s/d')} · ${escapeHtml(dog.sex||'')}</div><div class="muted" style="font-size:.78rem;">${dog.ageText?escapeHtml(dog.ageText):calcAgeLabel(dog.dob)}</div></div></div><div style="font-size:.85rem;border-top:1px solid var(--border);padding-top:8px;"><div><strong>Propietario:</strong> ${escapeHtml(cli?.name||'—')} <span class="badge badge-reservado">${cnt} ${cnt===1?'perro':'perros'}</span></div><div><strong>Tel:</strong> <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'—')}</a></div></div><div style="display:flex;gap:8px;margin-top:auto;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="openDogProfile('${dog.id}')">Ver ficha</button><button class="btn btn-secondary btn-sm" onclick="openDogModal('${dog.id}')">Editar</button></div></div>`;}).join('')}</div>`;
+    }
+
+    function renderTransfersView() {
+      const sel = transferDateFilter, pickups = [], dropoffs = [], upcoming = [];
+      appState.bookings.forEach(b => {
+        if (b.status === 'Cancelado') return;
+        const t = b.transfer || {};
+        if (t.needsPickup) { const it = { booking:b, type:'pickup', date:b.checkInDate, time:t.pickupTime, address:t.pickupAddress, status:t.pickupStatus, cost:t.pickupCost||0 }; if (b.checkInDate===sel) pickups.push(it); if (b.checkInDate>=todayStr()&&t.pickupStatus!=='Realizado') upcoming.push(it); }
+        if (t.needsDropoff) { const it = { booking:b, type:'dropoff', date:b.checkOutDate, time:t.dropoffTime, address:t.dropoffAddress, status:t.dropoffStatus, cost:t.dropoffCost||0 }; if (b.checkOutDate===sel) dropoffs.push(it); if (b.checkOutDate>=todayStr()&&t.dropoffStatus!=='Realizado') upcoming.push(it); }
+      });
+      const rItem = (it, showDate=false) => {
+        const cli = getClient(it.booking.clientId), dogs = getBookingDogs(it.booking), p = it.type === 'pickup';
+        return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0],'avatar-sm')}<div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${escapeHtml(getBookingDogNames(it.booking))}</strong><span class="badge ${p?'badge-camino':'badge-coordinar'}">${p?'Ida (Recoger)':'Vuelta (Entregar)'} · ${money(it.cost)}</span><span class="badge ${transferBadgeClass(it.status)}">${it.status}</span></div><div class="muted">${showDate?`<strong>${formatDisplayDate(it.date)}</strong> · `:''}🕒 ${escapeHtml(it.time||'A definir')} · 📍 ${escapeHtml(it.address||cli?.address||'')}</div><div class="muted">${escapeHtml(cli?.name||'')} · Tel: <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'')}</a></div></div></div><div style="display:flex;gap:6px;"><select class="input" style="width:auto;padding:6px 9px;font-size:.82rem;" onchange="updateTransferStatus('${it.booking.id}','${it.type}',this.value)">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${it.status===st?'selected':''}>${st}</option>`).join('')}</select><button class="btn btn-secondary btn-sm" onclick="openBookingModal('${it.booking.id}')">Reserva</button></div></div>`;
+      };
+      return `<div class="card" style="margin-bottom:16px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div><div class="card-title">🚐 Agenda diaria de traslados</div><div class="muted">Tarifas base: Ida ${money(appState.settings.defaultPickupCost)} · Vuelta ${money(appState.settings.defaultDropoffCost)}</div></div><div style="display:flex;align-items:center;gap:8px;"><button class="btn btn-secondary btn-sm" onclick="transferDateFilter=addDays(transferDateFilter,-1);renderCurrentView();">◀</button><input type="date" class="input" style="width:auto;" value="${transferDateFilter}" onchange="transferDateFilter=this.value;renderCurrentView();" /><button class="btn btn-secondary btn-sm" onclick="transferDateFilter=todayStr();renderCurrentView();">Hoy</button><button class="btn btn-secondary btn-sm" onclick="transferDateFilter=addDays(transferDateFilter,1);renderCurrentView();">▶</button></div></div></div><div class="grid-2" style="margin-bottom:16px;"><div class="card"><div class="card-header"><div class="card-title">📍 Traslados de ida (${pickups.length})</div></div><div class="list-stack">${pickups.length===0?`<div class="empty-state">Sin recogidas para el ${formatDisplayDate(sel)}.</div>`:pickups.map(i=>rItem(i)).join('')}</div></div><div class="card"><div class="card-header"><div class="card-title">🏡 Traslados de vuelta (${dropoffs.length})</div></div><div class="list-stack">${dropoffs.length===0?`<div class="empty-state">Sin entregas para el ${formatDisplayDate(sel)}.</div>`:dropoffs.map(i=>rItem(i)).join('')}</div></div></div><div class="card"><div class="card-header"><div class="card-title">🗓️ Próximos traslados pendientes</div></div><div class="list-stack">${upcoming.length===0?`<div class="empty-state">No hay traslados pendientes.</div>`:upcoming.map(i=>rItem(i,true)).join('')}</div></div>`;
+    }
+
+    async function updateTransferStatus(bookingId, type, newStatus) {
+      const b = appState.bookings.find(x => x.id === bookingId); if (!b || !b.transfer) return;
+      const nt = { ...b.transfer }; if (type==='pickup') nt.pickupStatus = newStatus; else nt.dropoffStatus = newStatus;
+      const { error } = await sb.from('bookings').update({ transfer:nt }).eq('id', bookingId);
+      if (error) { alert('Error: '+error.message); return; }
+      b.transfer = nt; toast(`Traslado actualizado a "${newStatus}"`); renderCurrentView();
+    }
+
+    function getBillingData(year, month) {
+      const active = appState.bookings.filter(b => b.status !== 'Cancelado');
+      const filtered = active.filter(b => { const [y,m] = (b.checkInDate||'').split('-').map(Number); return y===Number(year) && (Number(month)===0 || m===Number(month)); }).sort((a,b)=>b.checkInDate.localeCompare(a.checkInDate));
+      const uniqueClients = new Set(filtered.map(b=>b.clientId)), dogsCount = filtered.reduce((s,b)=>s+(b.dogIds?.length||0),0), totalDays = filtered.reduce((s,b)=>s+Number(b.days||0),0);
+      const avgStayPerClient = uniqueClients.size>0 ? (totalDays/uniqueClients.size).toFixed(1) : '0';
+      const totalStays = filtered.reduce((s,b)=>s+Number(b.stayTotal||0),0), totalTransfers = filtered.reduce((s,b)=>s+Number(b.transferTotal||0),0), totalBilled = filtered.reduce((s,b)=>s+Number(b.finalTotal||0),0);
+      const totalDiscounts = filtered.reduce((s,b)=>s+Number(b.discountAmount||0),0), totalCollected = filtered.reduce((s,b)=>s+Number(b.amountPaid||0),0), totalPending = filtered.reduce((s,b)=>s+Number(b.balanceDue||0),0);
+      const monthlySeries = Array.from({length:12},(_,i)=>{ const mNum=i+1, mList=active.filter(b=>{const[y,m]=(b.checkInDate||'').split('-').map(Number);return y===Number(year)&&m===mNum;}); return { month:mNum, label:MONTH_NAMES[i].slice(0,3), billed:mList.reduce((s,b)=>s+Number(b.finalTotal||0),0), collected:mList.reduce((s,b)=>s+Number(b.amountPaid||0),0) }; });
+      return { filtered, clientsCount:uniqueClients.size, dogsCount, avgStayPerClient, totalStays, totalTransfers, totalBilled, totalDiscounts, totalCollected, totalPending, monthlySeries };
+    }
+
+    function renderBillingBarChart(series, year) {
+      const maxVal = Math.max(1000, ...series.map(s=>Math.max(s.billed,s.collected))), W=760, H=220, padL=55, padB=28, padT=16, cW=W-padL-16, cH=H-padB-padT, gW=cW/12, bW=Math.min(18,gW*.34);
+      let grid='', bars='';
+      for(let i=0;i<=4;i++){ const y=padT+(cH/4)*i, val=Math.round(maxVal*(1-i/4)); grid+=`<line x1="${padL}" y1="${y}" x2="${W-10}" y2="${y}" stroke="#E7DFD3" stroke-dasharray="3,3"/><text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#706B65">${val>=1000?Math.round(val/1000)+'k':val}</text>`; }
+      series.forEach((s,i)=>{ const cx=padL+i*gW+gW/2, h1=(s.billed/maxVal)*cH, h2=(s.collected/maxVal)*cH; bars+=`<g><rect x="${cx-bW-2}" y="${padT+cH-h1}" width="${bW}" height="${h1}" rx="3" fill="#2F6FA3"><title>${MONTH_NAMES[i]} ${year} - Facturado: ${money(s.billed)}</title></rect><rect x="${cx+2}" y="${padT+cH-h2}" width="${bW}" height="${h2}" rx="3" fill="#3B7A57"><title>${MONTH_NAMES[i]} ${year} - Cobrado: ${money(s.collected)}</title></rect><text x="${cx}" y="${H-8}" text-anchor="middle" font-size="10" font-weight="600" fill="#706B65">${s.label}</text></g>`; });
+      return `<div class="chart-legend"><span><span class="legend-dot" style="background:#2F6FA3;"></span>Total Facturado</span><span><span class="legend-dot" style="background:#3B7A57;"></span>Total Cobrado</span></div><div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:540px;height:auto;">${grid}${bars}</svg></div>`;
+    }
+
+    function renderBillingView() {
+      const years = new Set([new Date().getFullYear(), new Date().getFullYear()-1]);
+      appState.bookings.forEach(b => { if(b.checkInDate) years.add(Number(b.checkInDate.slice(0,4))); });
+      const sortedYears = [...years].sort((a,b)=>b-a), data = getBillingData(billingYear, billingMonth), periodTitle = billingMonth===0 ? `Año ${billingYear}` : `${MONTH_NAMES[billingMonth-1]} ${billingYear}`;
+      return `
+        <div class="card" style="margin-bottom:16px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><label>Mes:</label><select class="input" style="width:auto;" onchange="billingMonth=Number(this.value);renderCurrentView();"><option value="0" ${billingMonth===0?'selected':''}>Todos los meses</option>${MONTH_NAMES.map((m,i)=>`<option value="${i+1}" ${billingMonth===i+1?'selected':''}>${m}</option>`).join('')}</select><label>Año:</label><select class="input" style="width:auto;" onchange="billingYear=Number(this.value);renderCurrentView();">${sortedYears.map(y=>`<option value="${y}" ${billingYear===y?'selected':''}>${y}</option>`).join('')}</select></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sage btn-sm" onclick="exportMonthlyBillingExcel(${billingYear},${billingMonth})">📥 Exportar Excel</button><button class="btn btn-primary btn-sm" onclick="exportStaysPdf(${billingYear},${billingMonth})">📄 Exportar PDF</button></div></div></div>
+        <div class="stats-grid">
+          <div class="stat-card"><div><div class="stat-label">Facturación total (${periodTitle})</div><div class="stat-value" style="color:var(--blue);">${money(data.totalBilled)}</div><div class="stat-sub">Estadías: ${money(data.totalStays)} · Traslados: ${money(data.totalTransfers)}</div></div><div class="stat-icon" style="background:var(--blue-soft);color:var(--blue);">🧾</div></div>
+          <div class="stat-card"><div><div class="stat-label">Total efectivamente cobrado</div><div class="stat-value" style="color:var(--sage);">${money(data.totalCollected)}</div></div><div class="stat-icon" style="background:var(--sage-soft);color:var(--sage);">💵</div></div>
+          <div class="stat-card"><div><div class="stat-label">Total pendiente de cobro</div><div class="stat-value" style="color:var(--danger);">${money(data.totalPending)}</div></div><div class="stat-icon" style="background:var(--danger-soft);color:var(--danger);">⏳</div></div>
+          <div class="stat-card"><div><div class="stat-label">Descuentos otorgados</div><div class="stat-value" style="color:var(--amber);">${money(data.totalDiscounts)}</div></div><div class="stat-icon" style="background:var(--amber-soft);color:var(--amber);">🏷️</div></div>
+          <div class="stat-card"><div><div class="stat-label">Clientes atendidos</div><div class="stat-value">${data.clientsCount}</div></div><div class="stat-icon" style="background:var(--purple-soft);color:var(--purple);">👤</div></div>
+          <div class="stat-card"><div><div class="stat-label">Perros alojados</div><div class="stat-value">${data.dogsCount}</div></div><div class="stat-icon" style="background:var(--primary-soft);color:var(--primary);">🐾</div></div>
+          <div class="stat-card"><div><div class="stat-label">Estadía promedio / cliente</div><div class="stat-value">${data.avgStayPerClient} d.</div></div><div class="stat-icon" style="background:var(--surface-soft);">📅</div></div>
+        </div>
+        <div class="card" style="margin-bottom:16px;"><div class="card-header"><div class="card-title">📈 Evolución de ingresos por mes (${billingYear})</div></div>${renderBillingBarChart(data.monthlySeries,billingYear)}</div>
+        <div class="card"><div class="card-header"><div class="card-title">Detalle de facturación — ${periodTitle} (${data.filtered.length})</div></div>${data.filtered.length===0?`<div class="empty-state">No hay reservas facturadas en este período.</div>`:`<div class="table-wrap"><table><thead><tr><th>Ingreso</th><th>Cliente / Perros</th><th>Estadía</th><th>Traslados</th><th>Descuento</th><th>Total Final</th><th>Abonado</th><th>Saldo</th><th>Pago</th><th>Acciones</th></tr></thead><tbody>${data.filtered.map(b=>{const cli=getClient(b.clientId),tr=[];if(b.transfer?.needsPickup)tr.push(`Ida: ${money(b.transfer.pickupCost)}`);if(b.transfer?.needsDropoff)tr.push(`Vuelta: ${money(b.transfer.dropoffCost)}`);return `<tr><td>${formatDisplayDate(b.checkInDate)}</td><td><strong>${escapeHtml(cli?.name||'')}</strong><div class="muted" style="font-size:.78rem;">${escapeHtml(getBookingDogNames(b))} (${b.days} d.)</div></td><td>${money(b.stayTotal)}</td><td>${b.transferTotal>0?`<strong>${money(b.transferTotal)}</strong><div class="muted" style="font-size:.74rem;">${tr.join(' · ')}</div>`:'<span class="muted">$ 0</span>'}</td><td>${b.discountPercent>0?`${b.discountPercent}% (-${money(b.discountAmount)})`:'0%'}</td><td><strong>${money(b.finalTotal)}</strong></td><td>${money(b.amountPaid)}<div class="muted" style="font-size:.74rem;">${escapeHtml(b.paymentMethod||'')}</div></td><td style="color:${b.balanceDue>0?'var(--danger)':'var(--sage)'};font-weight:700;">${money(b.balanceDue)}</td><td><span class="badge ${paymentBadgeClass(b.paymentStatus)}">${b.paymentStatus}</span></td><td><div style="display:flex;gap:5px;"><button class="btn btn-sage btn-sm" onclick="openQuickPaymentModal('${b.id}')">💳</button><button class="btn btn-secondary btn-sm" onclick="exportInvoicePdf('${b.id}')">📄 PDF</button></div></td></tr>`;}).join('')}</tbody></table></div>`}</div>
+      `;
+    }
+
+    function renderReportsView() {
+      const y = new Date().getFullYear(), m = new Date().getMonth()+1, opts = appState.bookings.filter(b=>b.status!=='Cancelado').sort((a,b)=>b.checkInDate.localeCompare(a.checkInDate));
+      return `<div class="grid-2"><div class="card"><div class="card-header"><div class="card-title">📄 PDF de Estadías</div></div><p class="muted" style="margin-bottom:14px;">Desglose de estadía, traslados, descuentos, total, abonado y saldo pendiente.</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-primary" onclick="exportStaysPdf(${y},${m})">PDF del mes actual</button><button class="btn btn-secondary" onclick="exportStaysPdf(${y},0)">PDF anual ${y}</button></div></div><div class="card"><div class="card-header"><div class="card-title">🧾 PDF de Facturas</div></div><p class="muted" style="margin-bottom:14px;">Comprobante detallado por perro, traslado y pagos.</p>${opts.length===0?`<div class="muted">No hay reservas activas para facturar.</div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="repInvoiceSelect" class="input" style="flex:1;min-width:200px;">${opts.map(b=>`<option value="${b.id}">${formatDisplayDate(b.checkInDate)} · ${escapeHtml(getClient(b.clientId)?.name||'')} (${escapeHtml(getBookingDogNames(b))}) — ${money(b.finalTotal)}</option>`).join('')}</select><button class="btn btn-primary" onclick="const v=$('repInvoiceSelect')?.value;if(v)exportInvoicePdf(v);">Factura PDF</button></div>`}</div><div class="card"><div class="card-header"><div class="card-title">📊 Excel de Facturación Mensual</div></div><p class="muted" style="margin-bottom:14px;">Planilla \`.xlsx\` con detalle y resumen KPIs.</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sage" onclick="exportMonthlyBillingExcel(${y},${m})">Excel mes actual</button><button class="btn btn-secondary" onclick="exportMonthlyBillingExcel(${y},0)">Excel anual ${y}</button></div></div><div class="card"><div class="card-header"><div class="card-title">📇 Listado de Clientes y Perros</div></div><p class="muted" style="margin-bottom:14px;">Padrón completo de propietarios y mascotas.</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-sage" onclick="exportClientsAndDogsExcel()">📥 Exportar Excel</button><button class="btn btn-primary" onclick="exportClientsAndDogsPdf()">📄 Exportar PDF</button></div></div></div>`;
+    }
+
+    function renderHistoryView() {
+      const q = historyQuery.trim().toLowerCase(), sorted = [...appState.bookings].filter(b => (historyDogFilter==='all'||(b.dogIds||[]).includes(historyDogFilter)) && (!q || [getClient(b.clientId)?.name,getBookingDogNames(b),b.notes,b.status,b.paymentStatus].some(v=>(v||'').toLowerCase().includes(q)))).sort((a,b)=>b.checkInDate.localeCompare(a.checkInDate));
+      return `<div class="card" style="margin-bottom:16px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div class="search-box"><span>🔍</span><input type="text" value="${escapeHtml(historyQuery)}" placeholder="Filtrar historial..." oninput="historyQuery=this.value;renderCurrentView();" /></div><select class="input" style="width:auto;min-width:210px;" onchange="historyDogFilter=this.value;renderCurrentView();"><option value="all">Todos los perros</option>${appState.dogs.map(d=>`<option value="${d.id}" ${historyDogFilter===d.id?'selected':''}>${escapeHtml(d.name)} (${escapeHtml(getClient(d.clientId)?.name||'')})</option>`).join('')}</select></div></div><div class="card"><div class="card-header"><div class="card-title">📚 Registro histórico (${sorted.length})</div></div>${sorted.length===0?`<div class="empty-state">No hay estadías registradas.</div>`:`<div class="table-wrap"><table><thead><tr><th>Cliente / Perros</th><th>Estadía</th><th>Desglose</th><th>Abonado / Saldo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${sorted.map(b=>`<tr><td><strong>${escapeHtml(getBookingDogNames(b))}</strong><div class="muted" style="font-size:.78rem;">${escapeHtml(getClient(b.clientId)?.name||'')}</div></td><td>${formatDisplayDate(b.checkInDate)} → ${formatDisplayDate(b.checkOutDate)}<div class="muted" style="font-size:.76rem;">${b.days} días</div></td><td><div>Estadía: ${money(b.stayTotal)} · Traslados: ${money(b.transferTotal)}</div><div class="muted" style="font-size:.76rem;">Desc.: ${b.discountPercent>0?`-${money(b.discountAmount)} (${b.discountPercent}%)`:'$ 0'} · <strong>Total: ${money(b.finalTotal)}</strong></div></td><td><div>Abonado: ${money(b.amountPaid)} <span class="badge ${paymentBadgeClass(b.paymentStatus)}">${b.paymentStatus}</span></div><div style="font-size:.78rem;color:${b.balanceDue>0?'var(--danger)':'var(--sage)'};font-weight:700;">Saldo: ${money(b.balanceDue)}</div></td><td><span class="badge ${bookingBadgeClass(b.status)}">${b.status}</span></td><td><div style="display:flex;gap:5px;"><button class="btn btn-secondary btn-sm" onclick="exportInvoicePdf('${b.id}')">📄</button><button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Ver</button></div></td></tr>`).join('')}</tbody></table></div>`}</div>`;
+    }
+
+    function renderSettingsView() {
+      return `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">⚙️ Tarifas generales (conectadas a la calculadora)</div></div>
+            <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Los valores que guardes aquí se reflejarán automáticamente en la calculadora pública de tus clientes.</p>
+            <form onsubmit="saveSettingsForm(event)" class="list-stack">
+              <div class="form-group"><label>Nombre de la guardería</label><input id="setKennelName" class="input" required value="${escapeHtml(appState.settings.kennelName)}" /></div>
+              <div class="form-grid">
+                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
+                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
+                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar tarifas en Supabase</button>
+            </form>
+            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+            <form onsubmit="changeOwnPassword(event)" class="list-stack">
+              <div class="form-group"><label>Cambiar contraseña (${escapeHtml(currentSessionUser?.email||'')})</label><input id="setNewPassword" class="input" type="password" minlength="6" required placeholder="Mínimo 6 caracteres..." /></div>
+              <button type="submit" class="btn btn-secondary btn-sm" style="align-self:flex-start;">Actualizar contraseña</button>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">💾 Copias de seguridad (Supabase)</div></div>
+            <p class="muted" style="margin-bottom:14px;">Todos los datos viven únicamente en Supabase sin base local. Exporta o restaura copias JSON cuando lo necesites.</p>
+            <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+              <button class="btn btn-sage" onclick="exportBackup()">⬇ Descargar respaldo (.json)</button>
+              <label class="btn btn-secondary" style="cursor:pointer;">⬆ Importar respaldo (.json) hacia Supabase<input type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" /></label>
+              <button class="btn btn-secondary" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button>
+              <hr style="width:100%;border:none;border-top:1px solid var(--border);margin:6px 0;" />
+              <button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Borrar todos los registros de Supabase</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveSettingsForm(e) {
+      e.preventDefault();
+      const updated = { kennelName:$('setKennelName').value.trim()||'Mi mejor amigo', defaultDailyRate:Number($('setDefaultRate').value)||0, defaultPickupCost:Number($('setDefaultPickup').value)||0, defaultDropoffCost:Number($('setDefaultDropoff').value)||0 };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error en Supabase: ' + error.message); return; }
+      appState.settings = updated; publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates();
+      toast('Tarifas guardadas y sincronizadas con la calculadora');
+    }
+
+    async function changeOwnPassword(e) {
+      e.preventDefault();
+      const { error } = await sb.auth.updateUser({ password:$('setNewPassword').value });
+      if (error) { alert('Error al cambiar contraseña: ' + error.message); return; }
+      $('setNewPassword').value = ''; toast('Contraseña actualizada');
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(appState,null,2)], { type:'application/json' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = `respaldo-supabase-${todayStr()}.json`; a.click(); URL.revokeObjectURL(url); toast('Respaldo descargado');
+    }
+
+    function importBackup(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.dogs || !parsed.bookings) throw new Error('Formato inválido');
+          let clients = parsed.clients || [];
+          const dogs = (parsed.dogs || []).map(d => { if (d.clientId && clients.some(c=>c.id===d.clientId)) return d; const cId = uid('cli'); clients.push({ id:cId, name:d.ownerName||'Cliente', phone:d.ownerPhone||'—', address:d.ownerAddress||'', emergencyContact:d.emergencyContact||'', notes:'' }); return { ...d, clientId:cId }; });
+          const bookings = (parsed.bookings || []).map(b => {
+            const dogIds = Array.isArray(b.dogIds)?b.dogIds:(b.dogId?[b.dogId]:[]), first = dogs.find(d=>d.id===dogIds[0]), clientId = b.clientId||first?.clientId||clients[0]?.id;
+            const days = Number(b.days)||calcStayDays(b.checkInDate,b.checkOutDate,b.checkInTime,b.checkOutTime), rate = Number(b.dailyRate??parsed.settings?.defaultDailyRate??15000), t = b.transfer||{};
+            const fin = computeFinancials({ dogsCount:dogIds.length, days, dailyRate:rate, needsPickup:!!t.needsPickup, pickupCost:t.pickupCost??0, needsDropoff:!!t.needsDropoff, dropoffCost:t.dropoffCost??0, discountPercent:b.discountPercent||0, amountPaid:b.amountPaid||0 });
+            return { ...b, clientId, dogIds, days, dailyRate:rate, stayTotal:b.stayTotal??fin.stayTotal, transferTotal:b.transferTotal??fin.transferTotal, grossSubtotal:b.grossSubtotal??fin.grossSubtotal, discountPercent:fin.discPct, discountAmount:b.discountAmount??fin.discountAmount, finalTotal:b.finalTotal??fin.finalTotal, paymentStatus:b.paymentStatus||'Pendiente', amountPaid:fin.paid, balanceDue:b.balanceDue??fin.balanceDue, transfer:{ needsPickup:!!t.needsPickup, pickupCost:Number(t.pickupCost||0), pickupAddress:t.pickupAddress||'', pickupTime:t.pickupTime||'08:30', pickupStatus:t.pickupStatus||'Pendiente', needsDropoff:!!t.needsDropoff, dropoffCost:Number(t.dropoffCost||0), dropoffAddress:t.dropoffAddress||'', dropoffTime:t.dropoffTime||'18:00', dropoffStatus:t.dropoffStatus||'Pendiente' } };
+          });
+          toast('Subiendo datos a Supabase...');
+          if (parsed.settings) await sb.from('app_settings').upsert(settingsToRow({ ...appState.settings, ...parsed.settings }));
+          if (clients.length) await sb.from('clients').upsert(clients.map(clientToRow));
+          if (dogs.length) await sb.from('dogs').upsert(dogs.map(dogToRow));
+          if (bookings.length) await sb.from('bookings').upsert(bookings.map(bookingToRow));
+          await loadAllFromSupabase(); renderCurrentView(); toast('Respaldo importado a Supabase');
+        } catch (err) { alert('Error importando respaldo: ' + err.message); }
+      };
+      reader.readAsText(file);
+    }
+
+    async function loadSampleDataToSupabase() {
+      const today = todayStr(), tomorrow = addDays(today,1), yesterday = addDays(today,-1), threeDays = addDays(today,3);
+      const demoClients = [ { id:'cli_demo_1', name:'Lucía Fernández', phone:'099 123 456', address:'Av. Brasil 2450, Pocitos', emergencyContact:'Martín - 098 222 110', notes:'Cliente frecuente' }, { id:'cli_demo_2', name:'Carlos Méndez', phone:'094 555 889', address:'Bulevar España 2110', emergencyContact:'Ana - 099 777 333', notes:'' } ];
+      const demoDogs = [ { id:'dog_demo_1', clientId:'cli_demo_1', name:'Toby', photo:'', breed:'Golden Retriever', dob:'2023-04-15', ageText:'', sex:'Macho', vetInfo:'Vacunas al día.', notes:'Muy sociable.' }, { id:'dog_demo_2', clientId:'cli_demo_1', name:'Milo', photo:'', breed:'Beagle', dob:'2024-02-10', ageText:'', sex:'Macho', vetInfo:'Sin medicación.', notes:'Hermano de Toby.' }, { id:'dog_demo_3', clientId:'cli_demo_2', name:'Luna', photo:'', breed:'Caniche Toy', dob:'2021-09-10', ageText:'', sex:'Hembra', vetInfo:'Alimento renal.', notes:'Tímida al principio.' } ];
+      const demoBookings = [
+        { id:'res_demo_1', clientId:'cli_demo_1', dogIds:['dog_demo_1','dog_demo_2'], checkInDate:yesterday, checkInTime:'09:00', checkOutDate:tomorrow, checkOutTime:'18:00', days:3, dailyRate:15000, stayTotal:90000, transferTotal:10000, grossSubtotal:100000, discountPercent:10, discountAmount:10000, finalTotal:90000, paymentStatus:'Pago parcial', amountPaid:30000, paymentDate:yesterday, paymentMethod:'Transferencia', balanceDue:60000, notes:'Traslado ida y vuelta + 10% desc.', status:'Ingresado a la guardería', actualCheckIn:`${yesterday} 09:15`, actualCheckOut:'', transfer:{ needsPickup:true, pickupCost:5000, pickupAddress:'Av. Brasil 2450, Pocitos', pickupTime:'08:30', pickupStatus:'Realizado', needsDropoff:true, dropoffCost:5000, dropoffAddress:'Av. Brasil 2450, Pocitos', dropoffTime:'18:00', dropoffStatus:'Pendiente' } },
+        { id:'res_demo_2', clientId:'cli_demo_2', dogIds:['dog_demo_3'], checkInDate:today, checkInTime:'10:00', checkOutDate:threeDays, checkOutTime:'09:30', days:3, dailyRate:15000, stayTotal:45000, transferTotal:5000, grossSubtotal:50000, discountPercent:0, discountAmount:0, finalTotal:50000, paymentStatus:'Pendiente', amountPaid:0, paymentDate:'', paymentMethod:'Efectivo', balanceDue:50000, notes:'Solo traslado de ida.', status:'Confirmado', actualCheckIn:'', actualCheckOut:'', transfer:{ needsPickup:true, pickupCost:5000, pickupAddress:'Bulevar España 2110', pickupTime:'09:30', pickupStatus:'Pendiente', needsDropoff:false, dropoffCost:0, dropoffAddress:'', dropoffTime:'', dropoffStatus:'Pendiente' } }
+      ];
+      await sb.from('clients').upsert(demoClients.map(clientToRow));
+      await sb.from('dogs').upsert(demoDogs.map(dogToRow));
+      await sb.from('bookings').upsert(demoBookings.map(bookingToRow));
+      await loadAllFromSupabase(); renderCurrentView(); toast('Datos de ejemplo cargados en Supabase');
+    }
+
+    async function clearAllData() {
+      if (!confirm('¿Eliminar TODOS los clientes, perros y reservas de Supabase?')) return;
+      const r1 = await sb.from('bookings').delete().neq('id',''), r2 = await sb.from('dogs').delete().neq('id',''), r3 = await sb.from('clients').delete().neq('id','');
+      if (r1.error || r2.error || r3.error) { alert('Error: ' + (r1.error||r2.error||r3.error).message); return; }
+      await loadAllFromSupabase(); renderCurrentView(); toast('Datos eliminados de Supabase');
+    }
+
+    /* ============================================================
+       MODALES (CLIENTE, PERRO, RESERVA, PAGO RÁPIDO)
+    ============================================================ */
+    function closeModal() { $('modalRoot').classList.add('hidden'); $('modalRoot').innerHTML = ''; }
+    function showModal(html) { $('modalRoot').innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()">${html}</div>`; $('modalRoot').classList.remove('hidden'); }
+
+    function openClientProfile(clientId) {
+      const cli = getClient(clientId); if (!cli) return;
+      const dogs = getDogsByClient(cli.id), bookings = appState.bookings.filter(b=>b.clientId===cli.id).sort((a,b)=>b.checkInDate.localeCompare(a.checkInDate));
+      showModal(`<div class="modal"><div class="modal-header"><div><h3 style="font-size:1.15rem;">👤 ${escapeHtml(cli.name)}</h3><div class="muted">📞 ${escapeHtml(cli.phone)} · 📍 ${escapeHtml(cli.address||'Sin dirección')}</div></div><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><div class="modal-body"><div style="background:var(--surface-soft);padding:12px;border-radius:12px;margin-bottom:14px;font-size:.88rem;"><div><strong>Contacto de emergencia:</strong> ${escapeHtml(cli.emergencyContact||'—')}</div><div><strong>Observaciones:</strong> ${escapeHtml(cli.notes||'—')}</div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong>🐾 Perros asociados (${dogs.length})</strong><button class="btn btn-sage btn-sm" onclick="closeModal();openDogModal(null,'${cli.id}')">+ Agregar perro</button></div><div class="list-stack" style="margin-bottom:16px;">${dogs.length===0?`<div class="empty-state">Este cliente no tiene perros asociados.</div>`:dogs.map(d=>`<div class="list-row" style="padding:9px 12px;"><div class="list-row-left">${renderAvatar(d,'avatar-sm')}<div><strong>${escapeHtml(d.name)}</strong> <span class="muted">(${escapeHtml(d.breed||'Mestizo')} · ${escapeHtml(d.sex||'')})</span><div class="muted">${d.ageText?escapeHtml(d.ageText):calcAgeLabel(d.dob)}</div></div></div><div style="display:flex;gap:6px;"><button class="btn btn-secondary btn-sm" onclick="closeModal();openDogProfile('${d.id}')">Ficha</button><button class="btn btn-secondary btn-sm" onclick="closeModal();openDogModal('${d.id}')">Editar</button></div></div>`).join('')}</div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>📚 Historial (${bookings.length})</strong><button class="btn btn-primary btn-sm" onclick="closeModal();openBookingModal(null,todayStr(),'${cli.id}')">+ Nueva reserva</button></div><div class="list-stack">${bookings.length===0?`<div class="empty-state">Sin reservas registradas.</div>`:bookings.map(b=>`<div class="list-row" style="padding:9px 12px;"><div style="flex:1;"><strong>${formatDisplayDate(b.checkInDate)} → ${formatDisplayDate(b.checkOutDate)}</strong> (${escapeHtml(getBookingDogNames(b))})${renderBookingCostBreakdown(b)}</div><div style="display:flex;gap:5px;"><button class="btn btn-secondary btn-sm" onclick="exportInvoicePdf('${b.id}')">📄 PDF</button><button class="btn btn-secondary btn-sm" onclick="closeModal();openBookingModal('${b.id}')">Editar</button></div></div>`).join('')}</div></div><div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal();openClientModal('${cli.id}')">✏️ Editar cliente</button><button class="btn btn-primary" onclick="closeModal()">Cerrar</button></div></div>`);
+    }
+
+    function openClientModal(clientId = null) {
+      const cli = clientId ? getClient(clientId) : null;
+      showModal(`<div class="modal" style="max-width:540px;"><div class="modal-header"><h3>${cli?`Editar cliente: ${escapeHtml(cli.name)}`:'Nuevo cliente (propietario)'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveClientForm(event,'${cli?cli.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body"><div class="form-grid"><div class="form-group full"><label>Nombre y apellido *</label><input id="cName" class="input" required value="${escapeHtml(cli?.name||'')}" /></div><div class="form-group"><label>Teléfono *</label><input id="cPhone" class="input" required value="${escapeHtml(cli?.phone||'')}" /></div><div class="form-group"><label>Dirección</label><input id="cAddress" class="input" value="${escapeHtml(cli?.address||'')}" /></div><div class="form-group full"><label>Contacto de emergencia</label><input id="cEmergency" class="input" value="${escapeHtml(cli?.emergencyContact||'')}" /></div><div class="form-group full"><label>Observaciones</label><textarea id="cNotes">${escapeHtml(cli?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${cli?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteClient('${cli.id}')">Eliminar cliente</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cliente</button></div></div></form></div>`);
+    }
+
+    async function saveClientForm(e, clientId) {
+      e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+      const payload = { id:clientId||uid('cli'), name:$('cName').value.trim(), phone:$('cPhone').value.trim(), address:$('cAddress').value.trim(), emergencyContact:$('cEmergency').value.trim(), notes:$('cNotes').value.trim() };
+      const { error } = await sb.from('clients').upsert(clientToRow(payload)); btn.disabled = false;
+      if (error) { alert('Error: '+error.message); return; }
+      upsertLocal(appState.clients, payload); closeModal(); toast('Cliente guardado en Supabase'); renderCurrentView();
+    }
+
+    async function deleteClient(clientId) {
+      if (!confirm('¿Eliminar este cliente junto con sus perros y reservas asociadas?')) return;
+      const { error } = await sb.from('clients').delete().eq('id', clientId);
+      if (error) { alert('Error: '+error.message); return; }
+      appState.clients = appState.clients.filter(c=>c.id!==clientId); appState.dogs = appState.dogs.filter(d=>d.clientId!==clientId); appState.bookings = appState.bookings.filter(b=>b.clientId!==clientId);
+      closeModal(); toast('Cliente eliminado'); renderCurrentView();
+    }
+
+    function openDogProfile(dogId) {
+      const dog = getDog(dogId); if (!dog) return;
+      const cli = getClient(dog.clientId), visits = appState.bookings.filter(b=>(b.dogIds||[]).includes(dog.id)).sort((a,b)=>b.checkInDate.localeCompare(a.checkInDate));
+      showModal(`<div class="modal"><div class="modal-header"><div style="display:flex;align-items:center;gap:12px;">${renderAvatar(dog)}<div><h3 style="font-size:1.15rem;">${escapeHtml(dog.name)}</h3><div class="muted">${escapeHtml(dog.breed||'Raza s/d')} · ${escapeHtml(dog.sex||'')} · ${dog.ageText?escapeHtml(dog.ageText):calcAgeLabel(dog.dob)}</div></div></div><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><div class="modal-body"><div class="grid-2" style="margin-bottom:14px;"><div style="background:var(--surface-soft);padding:12px;border-radius:12px;"><div style="font-weight:700;margin-bottom:5px;">👤 Propietario</div><div><strong>Nombre:</strong> ${escapeHtml(cli?.name||'—')}</div><div><strong>Tel:</strong> <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'—')}</a></div><div><strong>Dirección:</strong> ${escapeHtml(cli?.address||'—')}</div><div><strong>Emergencia:</strong> ${escapeHtml(cli?.emergencyContact||'—')}</div></div><div style="background:var(--surface-soft);padding:12px;border-radius:12px;"><div style="font-weight:700;margin-bottom:5px;">⚕️ Cuidados y observaciones</div><div style="font-size:.86rem;margin-bottom:5px;">${escapeHtml(dog.vetInfo||'Sin indicaciones veterinarias.')}</div><div style="font-size:.86rem;">📝 ${escapeHtml(dog.notes||'Sin observaciones.')}</div></div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><strong>📚 Historial (${visits.length})</strong><button class="btn btn-primary btn-sm" onclick="closeModal();openBookingModal(null,todayStr(),'${dog.clientId}')">+ Nueva reserva</button></div><div class="list-stack">${visits.length===0?`<div class="empty-state">Sin estadías registradas.</div>`:visits.map(b=>`<div class="list-row" style="padding:9px 12px;"><div style="flex:1;"><strong>${formatDisplayDate(b.checkInDate)} → ${formatDisplayDate(b.checkOutDate)}</strong> (${b.days} días) <span class="badge ${bookingBadgeClass(b.status)}">${b.status}</span>${renderBookingCostBreakdown(b)}</div><button class="btn btn-secondary btn-sm" onclick="closeModal();openBookingModal('${b.id}')">Ver</button></div>`).join('')}</div></div><div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal();openDogModal('${dog.id}')">✏️ Editar ficha</button><button class="btn btn-primary" onclick="closeModal()">Cerrar</button></div></div>`);
+    }
+
+    let tempPhotoDataUrl = '';
+    function openDogModal(dogId = null, presetClientId = null) {
+      const dog = dogId ? getDog(dogId) : null; tempPhotoDataUrl = dog ? (dog.photo||'') : ''; const selCli = dog ? dog.clientId : (presetClientId || appState.clients[0]?.id || 'NEW');
+      showModal(`<div class="modal"><div class="modal-header"><h3>${dog?`Editar ficha de ${escapeHtml(dog.name)}`:'Nueva ficha de perro'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveDogForm(event,'${dog?dog.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;flex:1;"><div class="modal-body"><div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap;"><div id="dogPhotoPreview">${renderAvatar(dog||{name:'?'},'avatar-lg')}</div><div><label class="btn btn-secondary btn-sm" style="cursor:pointer;">📷 Subir foto<input type="file" accept="image/*" class="hidden" onchange="handleDogPhotoUpload(event)"/></label>${tempPhotoDataUrl?`<button type="button" class="btn btn-danger btn-sm" onclick="tempPhotoDataUrl='';$('dogPhotoPreview').innerHTML='<div class=\\'avatar avatar-lg\\'>🐶</div>';">Quitar</button>`:''}</div></div><div class="form-grid"><div class="form-group full"><label>Propietario (Cliente) *</label><select id="fDogClientId" class="input" onchange="toggleInlineClientFields()">${appState.clients.map(c=>`<option value="${c.id}" ${selCli===c.id?'selected':''}>${escapeHtml(c.name)} (${escapeHtml(c.phone)})</option>`).join('')}<option value="NEW" ${selCli==='NEW'?'selected':''}>+ Crear nuevo propietario...</option></select></div><div id="inlineNewClientBox" class="form-group full ${selCli==='NEW'?'':'hidden'}" style="background:var(--surface-soft);padding:12px;border-radius:12px;"><div class="form-grid"><div class="form-group"><label>Nombre del propietario *</label><input id="fNewCliName" class="input"/></div><div class="form-group"><label>Teléfono *</label><input id="fNewCliPhone" class="input"/></div><div class="form-group full"><label>Dirección</label><input id="fNewCliAddress" class="input"/></div></div></div><div class="form-group"><label>Nombre del perro *</label><input id="fDogName" class="input" required value="${escapeHtml(dog?.name||'')}"/></div><div class="form-group"><label>Raza</label><input id="fDogBreed" class="input" value="${escapeHtml(dog?.breed||'')}"/></div><div class="form-group"><label>Fecha de nacimiento</label><input id="fDogDob" class="input" type="date" value="${escapeHtml(dog?.dob||'')}"/></div><div class="form-group"><label>Edad aproximada</label><input id="fDogAgeText" class="input" value="${escapeHtml(dog?.ageText||'')}" placeholder="Ej. 2 años"/></div><div class="form-group"><label>Sexo</label><select id="fDogSex" class="input"><option value="Macho" ${dog?.sex==='Macho'?'selected':''}>Macho</option><option value="Hembra" ${dog?.sex==='Hembra'?'selected':''}>Hembra</option></select></div><div class="form-group full"><label>Información veterinaria y cuidados especiales</label><textarea id="fVetInfo">${escapeHtml(dog?.vetInfo||'')}</textarea></div><div class="form-group full"><label>Observaciones</label><textarea id="fDogNotes">${escapeHtml(dog?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${dog?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteDog('${dog.id}')">Eliminar perro</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar perro</button></div></div></form></div>`);
+    }
+    function toggleInlineClientFields() { $('inlineNewClientBox').classList.toggle('hidden', $('fDogClientId').value !== 'NEW'); }
+    function handleDogPhotoUpload(e) {
+      const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+      r.onload = (ev) => { const img = new Image(); img.onload = () => { const m=320; let w=img.width,h=img.height; if(w>h&&w>m){h=Math.round(h*m/w);w=m;} else if(h>=w&&h>m){w=Math.round(w*m/h);h=m;} const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); tempPhotoDataUrl=c.toDataURL('image/jpeg',.78); $('dogPhotoPreview').innerHTML=`<img src="${tempPhotoDataUrl}" class="avatar avatar-lg"/>`; }; img.src = ev.target.result; };
+      r.readAsDataURL(f);
+    }
+    async function saveDogForm(e, dogId) {
+      e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
+      let clientId = $('fDogClientId').value;
+      if (clientId === 'NEW') {
+        const cn = $('fNewCliName').value.trim(), cp = $('fNewCliPhone').value.trim();
+        if (!cn || !cp) { btn.disabled = false; alert('Completa nombre y teléfono del propietario.'); return; }
+        const nc = { id:uid('cli'), name:cn, phone:cp, address:$('fNewCliAddress').value.trim(), emergencyContact:'', notes:'' };
+        const { error:ce } = await sb.from('clients').upsert(clientToRow(nc));
+        if (ce) { btn.disabled = false; alert('Error: '+ce.message); return; }
+        upsertLocal(appState.clients, nc); clientId = nc.id;
+      }
+      const payload = { id:dogId||uid('dog'), clientId, name:$('fDogName').value.trim(), photo:tempPhotoDataUrl, breed:$('fDogBreed').value.trim(), dob:$('fDogDob').value, ageText:$('fDogAgeText').value.trim(), sex:$('fDogSex').value, vetInfo:$('fVetInfo').value.trim(), notes:$('fDogNotes').value.trim() };
+      const { error } = await sb.from('dogs').upsert(dogToRow(payload)); btn.disabled = false;
+      if (error) { alert('Error: '+error.message); return; }
+      upsertLocal(appState.dogs, payload); closeModal(); toast('Ficha de perro guardada'); renderCurrentView();
+    }
+    async function deleteDog(dogId) {
+      if (!confirm('¿Eliminar la ficha de este perro?')) return;
+      const { error } = await sb.from('dogs').delete().eq('id', dogId);
+      if (error) { alert('Error: '+error.message); return; }
+      const aff = appState.bookings.filter(b => (b.dogIds||[]).includes(dogId));
+      for (const b of aff) {
+        const rem = b.dogIds.filter(id=>id!==dogId);
+        if (rem.length === 0) { await sb.from('bookings').delete().eq('id',b.id); appState.bookings = appState.bookings.filter(x=>x.id!==b.id); }
+        else { const fin = computeFinancials({ dogsCount:rem.length, days:b.days, dailyRate:b.dailyRate, needsPickup:!!b.transfer?.needsPickup, pickupCost:b.transfer?.pickupCost||0, needsDropoff:!!b.transfer?.needsDropoff, dropoffCost:b.transfer?.dropoffCost||0, discountPercent:b.discountPercent, amountPaid:b.amountPaid }); const upd = { ...b, dogIds:rem, stayTotal:fin.stayTotal, transferTotal:fin.transferTotal, grossSubtotal:fin.grossSubtotal, discountAmount:fin.discountAmount, finalTotal:fin.finalTotal, balanceDue:fin.balanceDue }; await sb.from('bookings').upsert(bookingToRow(upd)); upsertLocal(appState.bookings, upd); }
+      }
+      appState.dogs = appState.dogs.filter(d=>d.id!==dogId); closeModal(); toast('Perro eliminado'); renderCurrentView();
+    }
+
+    let activeBookingDiscountMode = 0;
+    function openBookingModal(bookingId = null, defaultDate = null, defaultClientId = null) {
+      if (appState.clients.length===0 || appState.dogs.length===0) { alert('Primero registra un cliente y al menos un perro.'); openDogModal(); return; }
+      const b = bookingId ? appState.bookings.find(x=>x.id===bookingId) : null;
+      const inDate = b?b.checkInDate:(defaultDate||todayStr()), outDate = b?b.checkOutDate:addDays(inDate,1), inTime = b?.checkInTime||'09:00', outTime = b?.checkOutTime||'09:00';
+      const days = b?b.days:calcStayDays(inDate,outDate,inTime,outTime), selCli = b?b.clientId:(defaultClientId||appState.clients[0].id), selDogs = b?(b.dogIds||[]):getDogsByClient(selCli).map(d=>d.id);
+      const rate = b?b.dailyRate:Number(appState.settings.defaultDailyRate||FALLBACK_DAILY_RATE), disc = b?Number(b.discountPercent||0):0;
+      activeBookingDiscountMode = [0,5,10,15,20].includes(disc) ? disc : 'custom';
+      const t = b?.transfer||{}, pCost = t.needsPickup?Number(t.pickupCost??appState.settings.defaultPickupCost):Number(appState.settings.defaultPickupCost||FALLBACK_PICKUP_COST), dCost = t.needsDropoff?Number(t.dropoffCost??appState.settings.defaultDropoffCost):Number(appState.settings.defaultDropoffCost||FALLBACK_DROPOFF_COST);
+
+      showModal(`
+        <div class="modal"><div class="modal-header"><h3>${b?'Ficha y edición de reserva':'Nueva reserva'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div>
+        <form id="bookingForm" onsubmit="saveBookingForm(event,'${b?b.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;flex:1;">
+          <div class="modal-body">
+            <div class="form-grid">
+              <div class="form-group full"><label>Cliente *</label><select id="bClientId" class="input" required onchange="onBookingClientChange()">${appState.clients.map(c=>`<option value="${c.id}" ${selCli===c.id?'selected':''}>${escapeHtml(c.name)} — ${escapeHtml(c.phone)} (${getDogsByClient(c.id).length})</option>`).join('')}</select></div>
+              <div class="form-group full"><label>Perros incluidos *</label><div id="bDogsCheckboxes" style="display:flex;flex-wrap:wrap;gap:8px;">${renderBookingDogCheckboxes(selCli,selDogs)}</div></div>
+              <div class="form-group"><label>Fecha de ingreso *</label><input id="bInDate" class="input" type="date" required value="${inDate}" onchange="recalcBookingDaysAndFinancials()"/></div>
+              <div class="form-group"><label>Hora de ingreso</label><input id="bInTime" class="input" type="time" value="${inTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
+              <div class="form-group"><label>Fecha de salida *</label><input id="bOutDate" class="input" type="date" required value="${outDate}" onchange="recalcBookingDaysAndFinancials()"/></div>
+              <div class="form-group"><label>Hora de salida</label><input id="bOutTime" class="input" type="time" value="${outTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
+              <div class="form-group"><label>Días de estadía (regla 24 hs)</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Estado de reserva</label><select id="bStatus" class="input">${BOOKING_STATUSES.map(st=>`<option value="${st}" ${(b?.status||'Reservado')===st?'selected':''}>${st}</option>`).join('')}</select></div>
+              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="100" value="${rate}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Descuento (%)</label><div class="discount-pills">${[0,5,10,15,20].map(p=>`<button type="button" class="disc-btn ${activeBookingDiscountMode===p?'active':''}" data-disc="${p}" onclick="selectDiscountPreset(${p})">${p}%</button>`).join('')}<button type="button" class="disc-btn ${activeBookingDiscountMode==='custom'?'active':''}" data-disc="custom" onclick="selectDiscountPreset('custom')">Personalizado</button></div><input id="bCustomDiscount" class="input ${activeBookingDiscountMode==='custom'?'':'hidden'}" style="margin-top:6px;" type="number" min="0" max="100" step="0.5" value="${disc}" oninput="recalcBookingFinancials()"/></div>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
+            <h4 style="font-size:.96rem;margin-bottom:10px;">🚐 Gestión y costo de traslados</h4>
+            <div class="form-grid" style="margin-bottom:12px;">
+              <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de ida?</span><select id="tNeedsPickup" class="input" style="width:110px;" onchange="onToggleTransferSelect('pickup')"><option value="no" ${!t.needsPickup?'selected':''}>No</option><option value="si" ${t.needsPickup?'selected':''}>Sí</option></select></div></div>
+              <div id="pickupBox" class="form-group full ${t.needsPickup?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado ida ($)</label><input id="tPickupCost" class="input" type="number" min="0" step="100" value="${pCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Horario</label><input id="tPickupTime" class="input" type="time" value="${t.pickupTime||'08:30'}"/></div><div class="form-group"><label>Dirección</label><input id="tPickupAddress" class="input" value="${escapeHtml(t.pickupAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group"><label>Estado</label><select id="tPickupStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.pickupStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div></div></div>
+              <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de vuelta?</span><select id="tNeedsDropoff" class="input" style="width:110px;" onchange="onToggleTransferSelect('dropoff')"><option value="no" ${!t.needsDropoff?'selected':''}>No</option><option value="si" ${t.needsDropoff?'selected':''}>Sí</option></select></div></div>
+              <div id="dropoffBox" class="form-group full ${t.needsDropoff?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado vuelta ($)</label><input id="tDropoffCost" class="input" type="number" min="0" step="100" value="${dCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Horario</label><input id="tDropoffTime" class="input" type="time" value="${t.dropoffTime||'18:00'}"/></div><div class="form-group"><label>Dirección</label><input id="tDropoffAddress" class="input" value="${escapeHtml(t.dropoffAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group"><label>Estado</label><select id="tDropoffStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.dropoffStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div></div></div>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
+            <h4 style="font-size:.96rem;margin-bottom:10px;">💰 Costos y pagos</h4>
+            <div class="form-grid">
+              <div class="form-group full"><div id="bFinancialSummary" class="summary-box"></div></div>
+              <div class="form-group"><label>Estado de pago</label><select id="bPayStatus" class="input" onchange="onPaymentStatusSelect()">${PAYMENT_STATUSES.map(st=>`<option value="${st}" ${(b?.paymentStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div>
+              <div class="form-group"><label>Monto abonado ($)</label><div style="display:flex;gap:6px;"><input id="bAmountPaid" class="input" type="number" min="0" step="100" value="${Number(b?.amountPaid||0)}" oninput="onAmountPaidInput()"/><button type="button" class="btn btn-sage btn-sm" onclick="payFullBookingAmount()">Total</button></div></div>
+              <div class="form-group"><label>Fecha pago</label><input id="bPayDate" class="input" type="date" value="${b?.paymentDate||''}"/></div>
+              <div class="form-group"><label>Medio pago</label><select id="bPayMethod" class="input">${PAYMENT_METHODS.map(pm=>`<option value="${pm}" ${(b?.paymentMethod||'Efectivo')===pm?'selected':''}>${pm}</option>`).join('')}</select></div>
+              <div class="form-group full"><label>Observaciones</label><textarea id="bNotes">${escapeHtml(b?.notes||'')}</textarea></div>
+            </div>
+          </div>
+          <div class="modal-footer" style="justify-content:space-between;"><div style="display:flex;gap:6px;">${b?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteBooking('${b.id}')">Eliminar</button><button type="button" class="btn btn-secondary btn-sm" onclick="exportInvoicePdf('${b.id}')">📄 Factura PDF</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar reserva</button></div></div>
+        </form></div>
+      `);
+      recalcBookingFinancials();
+    }
+
+    function renderBookingDogCheckboxes(clientId, sel = []) {
+      const dogs = getDogsByClient(clientId); if (!dogs.length) return `<span class="muted">Sin perros asociados.</span>`;
+      return dogs.map(d=>`<label class="checkbox-row" style="flex:1;min-width:150px;"><input type="checkbox" class="b-dog-chk" value="${d.id}" ${sel.includes(d.id)?'checked':''} onchange="recalcBookingFinancials()"/><span>🐾 ${escapeHtml(d.name)}</span></label>`).join('');
+    }
+    function onBookingClientChange() { const id=$('bClientId').value, dogs=getDogsByClient(id), cli=getClient(id); $('bDogsCheckboxes').innerHTML=renderBookingDogCheckboxes(id,dogs.map(d=>d.id)); if(cli){$('tPickupAddress').value=cli.address||'';$('tDropoffAddress').value=cli.address||'';} recalcBookingFinancials(); }
+    const getSelectedBookingDogIds = () => [...document.querySelectorAll('.b-dog-chk:checked')].map(el=>el.value);
+    function onToggleTransferSelect(type) {
+      if (type==='pickup') { const y=$('tNeedsPickup').value==='si'; $('pickupBox').classList.toggle('hidden',!y); if(y&&(!Number($('tPickupCost').value))) $('tPickupCost').value=Number(appState.settings.defaultPickupCost||FALLBACK_PICKUP_COST); }
+      else { const y=$('tNeedsDropoff').value==='si'; $('dropoffBox').classList.toggle('hidden',!y); if(y&&(!Number($('tDropoffCost').value))) $('tDropoffCost').value=Number(appState.settings.defaultDropoffCost||FALLBACK_DROPOFF_COST); }
+      recalcBookingFinancials();
+    }
+    function recalcBookingDaysAndFinancials() {
+      const inD=$('bInDate').value, outD=$('bOutDate').value, inT=$('bInTime').value||'09:00', outT=$('bOutTime').value||'09:00';
+      if (inD && outD) { if (outD < inD) $('bOutDate').value = inD; $('bDays').value = calcStayDays(inD, $('bOutDate').value, inT, outT); }
+      recalcBookingFinancials();
+    }
+    function selectDiscountPreset(m) { activeBookingDiscountMode=m; document.querySelectorAll('.disc-btn').forEach(b=>b.classList.toggle('active',b.dataset.disc===String(m))); const el=$('bCustomDiscount'); if(m==='custom'){el.classList.remove('hidden');el.focus();}else{el.classList.add('hidden');el.value=m;} recalcBookingFinancials(); }
+    const getCurrentDiscountPercent = () => activeBookingDiscountMode==='custom' ? Number($('bCustomDiscount')?.value||0) : Number(activeBookingDiscountMode||0);
+    function getCurrentFormFinancials() {
+      const dogIds = getSelectedBookingDogIds();
+      return { dogIds, needsPickup:$('tNeedsPickup')?.value==='si', needsDropoff:$('tNeedsDropoff')?.value==='si', ...computeFinancials({ dogsCount:dogIds.length, days:Number($('bDays')?.value||1), dailyRate:Number($('bDailyRate')?.value||0), needsPickup:$('tNeedsPickup')?.value==='si', pickupCost:Number($('tPickupCost')?.value||0), needsDropoff:$('tNeedsDropoff')?.value==='si', dropoffCost:Number($('tDropoffCost')?.value||0), discountPercent:getCurrentDiscountPercent(), amountPaid:Number($('bAmountPaid')?.value||0) }) };
+    }
+    function recalcBookingFinancials() {
+      const days = Number($('bDays')?.value||1), rate = Number($('bDailyRate')?.value||0), f = getCurrentFormFinancials();
+      $('bFinancialSummary').innerHTML = `${f.dogIds.map(id=>`<div class="summary-row"><span>🐾 Estadía ${escapeHtml(getDog(id)?.name||'')} (${days} d. × ${money(rate)})</span><span>${money(f.perDogStay)}</span></div>`).join('')||'<div class="muted">Selecciona al menos 1 perro.</div>'}<div class="summary-row" style="font-weight:700;"><span>Total estadía</span><span>${money(f.stayTotal)}</span></div>${f.needsPickup?`<div class="summary-row"><span>🚐 Traslado ida</span><span>${money(f.pickupCost)}</span></div>`:''}${f.needsDropoff?`<div class="summary-row"><span>🏡 Traslado vuelta</span><span>${money(f.dropoffCost)}</span></div>`:''}<div class="summary-row" style="font-weight:700;"><span>Total traslados</span><span>${money(f.transferTotal)}</span></div>${f.discPct>0?`<div class="summary-row" style="color:var(--amber);"><span>Descuento (${f.discPct}%)</span><span>- ${money(f.discountAmount)}</span></div>`:''}<div class="summary-total"><span>Total final</span><span style="color:var(--primary-dark);">${money(f.finalTotal)}</span></div><div class="summary-row"><span>Abonado</span><span>${money(f.paid)}</span></div><div class="summary-row" style="color:${f.balanceDue>0?'var(--danger)':'var(--sage)'};font-weight:800;"><span>Saldo pendiente</span><span>${money(f.balanceDue)}</span></div>`;
+    }
+    function onAmountPaidInput() { const f=getCurrentFormFinancials(), el=$('bPayStatus'); el.value=f.paid<=0?'Pendiente':(f.paid>=f.finalTotal&&f.finalTotal>0?'Pagado':'Pago parcial'); if(f.paid>0&&!$('bPayDate').value)$('bPayDate').value=todayStr(); recalcBookingFinancials(); }
+    function onPaymentStatusSelect() { const s=$('bPayStatus').value; if(s==='Pagado') payFullBookingAmount(); else if(s==='Pendiente'){$('bAmountPaid').value=0;recalcBookingFinancials();} }
+    function payFullBookingAmount() { const f=getCurrentFormFinancials(); $('bAmountPaid').value=f.finalTotal; $('bPayStatus').value='Pagado'; if(!$('bPayDate').value)$('bPayDate').value=todayStr(); recalcBookingFinancials(); }
+
+    async function saveBookingForm(e, bookingId) {
+      e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'), f = getCurrentFormFinancials();
+      if (!f.dogIds.length) { alert('Selecciona al menos un perro.'); return; }
+      const inD = $('bInDate').value, outD = $('bOutDate').value; if (outD < inD) { alert('La fecha de salida no puede ser anterior al ingreso.'); return; }
+      btn.disabled = true; const ex = bookingId ? appState.bookings.find(x=>x.id===bookingId) : null;
+      const payload = { id:bookingId||uid('res'), clientId:$('bClientId').value, dogIds:f.dogIds, checkInDate:inD, checkInTime:$('bInTime').value, checkOutDate:outD, checkOutTime:$('bOutTime').value, days:Number($('bDays').value)||calcStayDays(inD,outD,$('bInTime').value,$('bOutTime').value), dailyRate:Number($('bDailyRate').value)||0, stayTotal:f.stayTotal, transferTotal:f.transferTotal, grossSubtotal:f.grossSubtotal, discountPercent:f.discPct, discountAmount:f.discountAmount, finalTotal:f.finalTotal, paymentStatus:$('bPayStatus').value, amountPaid:f.paid, paymentDate:$('bPayDate').value, paymentMethod:$('bPayMethod').value, balanceDue:f.balanceDue, notes:$('bNotes').value.trim(), status:$('bStatus').value, actualCheckIn:ex?.actualCheckIn||'', actualCheckOut:ex?.actualCheckOut||'', transfer:{ needsPickup:f.needsPickup, pickupCost:f.pickupCost, pickupAddress:$('tPickupAddress').value.trim(), pickupTime:$('tPickupTime').value, pickupStatus:$('tPickupStatus').value, needsDropoff:f.needsDropoff, dropoffCost:f.dropoffCost, dropoffAddress:$('tDropoffAddress').value.trim(), dropoffTime:$('tDropoffTime').value, dropoffStatus:$('tDropoffStatus').value } };
+      const { error } = await sb.from('bookings').upsert(bookingToRow(payload)); btn.disabled = false;
+      if (error) { alert('Error guardando reserva: '+error.message); return; }
+      upsertLocal(appState.bookings, payload); closeModal(); toast('Reserva guardada en Supabase'); renderCurrentView();
+    }
+    async function deleteBooking(id) { if (!confirm('¿Eliminar esta reserva permanentemente?')) return; const { error } = await sb.from('bookings').delete().eq('id',id); if(error){alert('Error: '+error.message);return;} appState.bookings=appState.bookings.filter(b=>b.id!==id); closeModal(); toast('Reserva eliminada'); renderCurrentView(); }
+
+    function openQuickPaymentModal(id) {
+      const b = appState.bookings.find(x=>x.id===id); if (!b) return; const cli = getClient(b.clientId);
+      showModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3>💳 Registrar pago</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveQuickPayment(event,'${b.id}')"><div class="modal-body"><div class="summary-box" style="margin-bottom:14px;"><div><strong>${escapeHtml(cli?.name||'')}</strong> · ${escapeHtml(getBookingDogNames(b))}</div><div class="summary-row"><span>Total reserva:</span><strong>${money(b.finalTotal)}</strong></div><div class="summary-row"><span>Abonado:</span><span>${money(b.amountPaid)}</span></div><div class="summary-total"><span>Saldo pendiente:</span><span style="color:var(--danger);">${money(b.balanceDue)}</span></div></div><div class="form-grid"><div class="form-group full"><label>Nuevo monto total abonado ($)</label><div style="display:flex;gap:6px;"><input id="qpAmount" class="input" type="number" min="0" step="100" required value="${b.finalTotal}"/><button type="button" class="btn btn-sage btn-sm" onclick="$('qpAmount').value=${b.finalTotal};$('qpStatus').value='Pagado';">Saldo total</button></div></div><div class="form-group"><label>Estado</label><select id="qpStatus" class="input">${PAYMENT_STATUSES.map(st=>`<option value="${st}" ${st==='Pagado'?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group"><label>Fecha pago</label><input id="qpDate" class="input" type="date" required value="${b.paymentDate||todayStr()}"/></div><div class="form-group full"><label>Medio pago</label><select id="qpMethod" class="input">${PAYMENT_METHODS.map(pm=>`<option value="${pm}" ${b.paymentMethod===pm?'selected':''}>${pm}</option>`).join('')}</select></div></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-sage">Guardar pago</button></div></form></div>`);
+    }
+    async function saveQuickPayment(e, id) {
+      e.preventDefault(); const b = appState.bookings.find(x=>x.id===id); if (!b) return;
+      const paid = Math.max(0,Number($('qpAmount').value)||0), pDate = $('qpDate').value, pMethod = $('qpMethod').value, sel = $('qpStatus').value, bal = Math.max(0,Math.round((Number(b.finalTotal)-paid)*100)/100), pSt = bal===0?'Pagado':(paid>0?(sel==='Pendiente'?'Pago parcial':sel):'Pendiente');
+      const { error } = await sb.from('bookings').update({ amount_paid:paid, payment_date:pDate, payment_method:pMethod, balance_due:bal, payment_status:pSt }).eq('id',id);
+      if (error) { alert('Error: '+error.message); return; }
+      b.amountPaid=paid; b.paymentDate=pDate; b.paymentMethod=pMethod; b.balanceDue=bal; b.paymentStatus=pSt; closeModal(); toast('Pago guardado'); renderCurrentView();
+    }
+
+    /* ============================================================
+       EXPORTACIONES PDF Y EXCEL
+    ============================================================ */
+    function printFallbackWindow(title, bodyHtml) {
+      const w = window.open('','_blank'); if(!w){alert('Habilita ventanas emergentes.');return;}
+      w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;color:#222;padding:28px;font-size:13px}h1{color:#A9542F;margin-bottom:4px;font-size:20px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ddd;padding:7px 9px;text-align:left}th{background:#f4efe6}.totals{margin-top:16px;text-align:right;font-size:14px}</style></head><body>${bodyHtml}<script>window.onload=()=>window.print();<\/script></body></html>`); w.document.close();
+    }
+    function exportStaysPdf(year, month) {
+      const data = getBillingData(year, month), period = month===0?`Año ${year}`:`${MONTH_NAMES[month-1]} ${year}`, kennel = appState.settings.kennelName||'Mi mejor amigo';
+      if (window.jspdf?.jsPDF) {
+        const doc = new window.jspdf.jsPDF('l','mm','a4'); doc.setFontSize(16); doc.text(`${kennel} — Estadías (${period})`,14,16); doc.setFontSize(9.5); doc.text(`Facturado: ${money(data.totalBilled)} | Cobrado: ${money(data.totalCollected)} | Saldo: ${money(data.totalPending)}`,14,23);
+        doc.autoTable({ startY:28, head:[['Ingreso','Salida','Cliente','Perros','Días','Estadía','Traslados','Desc.','Total','Cobrado','Saldo','Pago']], body:data.filtered.map(b=>[formatDisplayDate(b.checkInDate),formatDisplayDate(b.checkOutDate),getClient(b.clientId)?.name||'',getBookingDogNames(b),`${b.days} d.`,money(b.stayTotal),money(b.transferTotal),b.discountPercent?`${b.discountPercent}%`:'0%',money(b.finalTotal),money(b.amountPaid),money(b.balanceDue),b.paymentStatus]), styles:{fontSize:8}, headStyles:{fillColor:[200,109,68]} });
+        doc.save(`estadias-${year}-${month||'anual'}.pdf`); toast('PDF generado');
+      } else printFallbackWindow(`Estadías ${period}`, `<h1>${escapeHtml(kennel)} — Estadías (${period})</h1><table><thead><tr><th>Ingreso</th><th>Cliente</th><th>Perros</th><th>Total</th><th>Saldo</th></tr></thead><tbody>${data.filtered.map(b=>`<tr><td>${formatDisplayDate(b.checkInDate)}</td><td>${escapeHtml(getClient(b.clientId)?.name||'')}</td><td>${escapeHtml(getBookingDogNames(b))}</td><td>${money(b.finalTotal)}</td><td>${money(b.balanceDue)}</td></tr>`).join('')}</tbody></table>`);
+    }
+    function exportInvoicePdf(id) {
+      const b = appState.bookings.find(x=>x.id===id); if (!b) return;
+      const cli = getClient(b.clientId), dogs = getBookingDogs(b), kennel = appState.settings.kennelName||'Mi mejor amigo', rows = dogs.map(d=>[`Estadía: ${d.name}`,`${b.days} días`,money(b.dailyRate),money(b.days*b.dailyRate)]);
+      if (b.transfer?.needsPickup) rows.push([`Traslado IDA`,'1 serv.',money(b.transfer.pickupCost),money(b.transfer.pickupCost)]);
+      if (b.transfer?.needsDropoff) rows.push([`Traslado VUELTA`,'1 serv.',money(b.transfer.dropoffCost),money(b.transfer.dropoffCost)]);
+      if (window.jspdf?.jsPDF) {
+        const doc = new window.jspdf.jsPDF(); doc.setFontSize(18); doc.text(kennel,14,20); doc.setFontSize(11); doc.text(`Factura #${b.id.slice(-6).toUpperCase()}`,14,27); doc.setFontSize(10); doc.text(`Cliente: ${cli?.name||''} | Tel: ${cli?.phone||''}`,14,36); doc.text(`Estadía: ${formatDisplayDate(b.checkInDate)} (${b.checkInTime}) al ${formatDisplayDate(b.checkOutDate)} (${b.checkOutTime})`,14,43);
+        doc.autoTable({ startY:50, head:[['Detalle','Cantidad','Tarifa','Subtotal']], body:rows, headStyles:{fillColor:[200,109,68]} });
+        let y = doc.lastAutoTable.finalY + 10; doc.text(`Estadía: ${money(b.stayTotal)} | Traslados: ${money(b.transferTotal)}`,14,y); y+=6;
+        doc.setFontSize(12); doc.text(`TOTAL FINAL: ${money(b.finalTotal)} | Saldo: ${money(b.balanceDue)}`,14,y+4); doc.save(`factura-${b.checkInDate}.pdf`); toast('Factura PDF generada');
+      } else printFallbackWindow('Factura', `<h1>${escapeHtml(kennel)} — Factura</h1><table><thead><tr><th>Detalle</th><th>Cant.</th><th>Tarifa</th><th>Subtotal</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escapeHtml(r[0])}</td><td>${escapeHtml(r[1])}</td><td>${escapeHtml(r[2])}</td><td>${escapeHtml(r[3])}</td></tr>`).join('')}</tbody></table><div class="totals"><strong>TOTAL: ${money(b.finalTotal)}</strong> | Saldo: ${money(b.balanceDue)}</div>`);
+    }
+    function downloadCsvFallback(name, headers, rows) {
+      const csv = [headers,...rows].map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(';')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'})); a.download = name.replace(/\.xlsx$/,'.csv'); a.click(); toast('Planilla descargada (.csv)');
+    }
+    function exportMonthlyBillingExcel(year, month) {
+      const data = getBillingData(year, month), period = month===0?`Año_${year}`:`${MONTH_NAMES[month-1]}_${year}`;
+      const rows = data.filtered.map(b=>({ 'Ingreso':formatDisplayDate(b.checkInDate),'Salida':formatDisplayDate(b.checkOutDate),'Cliente':getClient(b.clientId)?.name||'','Perros':getBookingDogNames(b),'Días':b.days,'Estadía':b.stayTotal,'Traslados':b.transferTotal,'Descuento':b.discountAmount,'Total':b.finalTotal,'Abonado':b.amountPaid,'Saldo':b.balanceDue,'Pago':b.paymentStatus }));
+      if (window.XLSX) { const wb=window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb,window.XLSX.utils.json_to_sheet(rows),'Facturación'); window.XLSX.writeFile(wb,`facturacion-${period}.xlsx`); toast('Excel exportado'); }
+      else { const h=Object.keys(rows[0]||{Mensaje:''}); downloadCsvFallback(`facturacion-${period}.xlsx`,h,rows.map(r=>h.map(k=>r[k]))); }
+    }
+    function exportClientsAndDogsExcel() {
+      const rows = []; appState.clients.forEach(c=>{const ds=getDogsByClient(c.id); if(!ds.length)rows.push({Cliente:c.name,Teléfono:c.phone,Dirección:c.address,Perro:'—',Raza:''}); else ds.forEach(d=>rows.push({Cliente:c.name,Teléfono:c.phone,Dirección:c.address,Perro:d.name,Raza:d.breed}));});
+      if (window.XLSX) { const wb=window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb,window.XLSX.utils.json_to_sheet(rows),'Clientes y Perros'); window.XLSX.writeFile(wb,`clientes-perros-${todayStr()}.xlsx`); toast('Excel exportado'); }
+      else downloadCsvFallback(`clientes-perros-${todayStr()}.xlsx`,['Cliente','Teléfono','Dirección','Perro','Raza'],rows.map(r=>[r.Cliente,r.Teléfono,r.Dirección,r.Perro,r.Raza]));
+    }
+    function exportClientsAndDogsPdf() {
+      const kennel=appState.settings.kennelName||'Mi mejor amigo', rows=[]; appState.clients.forEach(c=>{const ds=getDogsByClient(c.id); if(!ds.length)rows.push([c.name,c.phone,c.address||'—','0','Sin perros','—']); else ds.forEach(d=>rows.push([c.name,c.phone,c.address||'—',String(ds.length),d.name,d.breed||'—']));});
+      if (window.jspdf?.jsPDF) { const doc=new window.jspdf.jsPDF('l','mm','a4'); doc.setFontSize(16); doc.text(`${kennel} — Clientes y Perros`,14,16); doc.autoTable({startY:24,head:[['Cliente','Teléfono','Dirección','Cant.','Perro','Raza']],body:rows,headStyles:{fillColor:[200,109,68]}}); doc.save(`clientes-perros-${todayStr()}.pdf`); toast('PDF generado'); }
+      else printFallbackWindow('Clientes y Perros', `<h1>${escapeHtml(kennel)}</h1><table><thead><tr><th>Cliente</th><th>Teléfono</th><th>Dirección</th><th>Cant.</th><th>Perro</th><th>Raza</th></tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+    }
+
+    /* ============================================================
+       AUTH & BOOTSTRAP COMPLETO
+    ============================================================ */
+    async function enterApp(user) {
+      if (currentSessionUser && currentSessionUser.id === user.id && !$('appShell').classList.contains('hidden')) return;
+      currentSessionUser = user;
+      $('publicSite').classList.add('hidden');
+      $('loginView').classList.add('hidden');
+      $('appShell').classList.remove('hidden');
+      await loadAllFromSupabase();
+      subscribeRealtime();
+      navigate('inicio');
+    }
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!sb) { alert('Falta configurar SUPABASE_URL y SUPABASE_ANON_KEY.'); return; }
+      const email = $('loginEmail').value.trim(), password = $('loginPass').value, errEl = $('loginError'), btn = $('loginSubmitBtn');
+      btn.disabled = true; btn.textContent = 'Conectando a Supabase...';
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          errEl.textContent = 'Error de acceso: ' + error.message;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+        await enterApp(data.user);
+      } catch (err) {
+        errEl.textContent = 'Error de red: ' + (err.message || err);
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Entrar al sistema de gestión';
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', async () => {
+      if (realtimeChannel && sb) sb.removeChannel(realtimeChannel);
+      if (sb) await sb.auth.signOut();
+      currentSessionUser = null;
+      appState.clients = []; appState.dogs = []; appState.bookings = [];
+      $('appShell').classList.add('hidden');
+      $('loginView').classList.add('hidden');
+      $('publicSite').classList.remove('hidden');
+      $('loginPass').value = '';
+    });
+
+    $('mobileMenuBtn').addEventListener('click', () => {
+      $('sidebar').classList.add('open');
+      $('drawerBackdrop').classList.add('show');
+    });
+    $('drawerBackdrop').addEventListener('click', closeMobileDrawer);
+
+    (async function init() {
+      initPublicSite();
+      const cleanUrl = cleanSupabaseUrl(SUPABASE_URL);
+      const cleanKey = (SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('TU_SUPABASE')) ? SUPABASE_ANON_KEY.trim() : '';
+      if (!cleanUrl || !cleanKey || !window.supabase) {
+        $('configWarningBox').classList.remove('hidden');
+        return;
+      }
+      sb = window.supabase.createClient(cleanUrl, cleanKey);
+      await loadPublicSettingsFromSupabase();
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session && session.user) {
+          await enterApp(session.user);
+        }
+      } catch (e) {}
+      sb.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') {
+          currentSessionUser = null;
+          $('appShell').classList.add('hidden');
+          $('publicSite').classList.remove('hidden');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
