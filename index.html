@@ -1095,9 +1095,9 @@
             <form onsubmit="saveSettingsForm(event)" class="list-stack">
               <div class="form-group"><label>Nombre de la guardería</label><input id="setKennelName" class="input" required value="${escapeHtml(appState.settings.kennelName)}" /></div>
               <div class="form-grid">
-                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
-                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
-                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
+                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
+                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
+                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
               </div>
               <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar tarifas en Supabase</button>
             </form>
@@ -1314,7 +1314,7 @@
               <div class="form-group"><label>Hora de salida</label><input id="bOutTime" class="input" type="time" value="${outTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Días (${appState.settings.chargeExtraDayAfter24h?'regla 24 hs':'por fechas'})</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Estado de reserva</label><select id="bStatus" class="input">${BOOKING_STATUSES.map(st=>`<option value="${st}" ${(b?.status||'Reservado')===st?'selected':''}>${st}</option>`).join('')}</select></div>
-              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="100" value="${rate}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="50" value="${rate}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Descuento (%)</label><div class="discount-pills">${[0,5,10,15,20].map(p=>`<button type="button" class="disc-btn ${activeBookingDiscountMode===p?'active':''}" data-disc="${p}" onclick="selectDiscountPreset(${p})">${p}%</button>`).join('')}<button type="button" class="disc-btn ${activeBookingDiscountMode==='custom'?'active':''}" data-disc="custom" onclick="selectDiscountPreset('custom')">Personalizado</button></div><input id="bCustomDiscount" class="input ${activeBookingDiscountMode==='custom'?'':'hidden'}" style="margin-top:6px;" type="number" min="0" max="100" step="0.5" value="${disc}" oninput="recalcBookingFinancials()"/></div>
             </div>
             <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
