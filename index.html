@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -131,6 +130,11 @@
     .lb-btn:hover { background:rgba(255,255,255,.3); }
     .lb-prev { left:10px; } .lb-next { right:10px; }
     .lb-close { position:fixed; top:18px; right:18px; width:42px; height:42px; border-radius:50%; background:rgba(255,255,255,.18); color:#fff; font-size:1.2rem; }
+
+    .admin-gal-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; margin-top:12px; }
+    .admin-gal-card { border:1px solid var(--border); border-radius:11px; overflow:hidden; background:var(--surface-soft); display:flex; flex-direction:column; }
+    .admin-gal-card img { width:100%; aspect-ratio:4/3; object-fit:cover; }
+    .admin-gal-foot { padding:6px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:.75rem; }
 
     .stars { color:#E89B2D; font-size:1.05rem; letter-spacing:2px; margin-bottom:8px; }
     .testi-card { display:flex; flex-direction:column; justify-content:space-between; gap:14px; }
@@ -512,7 +516,7 @@
       { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
       { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
       { id: 'historial', label: 'Historial', short: 'Historial', icon: '📚', subtitle: 'Registro permanente de estadías' },
-      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas, regla de 24 hs, contraseña y respaldos' }
+      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas, galería web, regla 24 hs y respaldos' }
     ];
 
     const BOOKING_STATUSES = ['Reservado', 'Confirmado', 'Ingresado a la guardería', 'Finalizado', 'Cancelado'];
@@ -576,13 +580,13 @@
     function renderAvatar(dog, sizeClass = '') { return (dog && dog.photo) ? `<img src="${dog.photo}" alt="${escapeHtml(dog.name)}" class="avatar ${sizeClass}" />` : `<div class="avatar ${sizeClass}">${dog?.name ? escapeHtml(dog.name.charAt(0).toUpperCase()) : '🐶'}</div>`; }
 
     /* ============================================================
-       SECCIÓN PÚBLICA: GALERÍA, FAQ, CALCULADORA Y WHATSAPP
+       SECCIÓN PÚBLICA: GALERÍA DINÁMICA, FAQ, CALCULADORA Y WHATSAPP
     ============================================================ */
     function fallbackDogSvg(label) {
       return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#FCEEE6"/><circle cx="400" cy="250" r="95" fill="#C86D44" opacity="0.22"/><text x="400" y="275" font-size="92" text-anchor="middle">🐾</text><text x="400" y="390" font-family="Arial,sans-serif" font-size="26" font-weight="bold" fill="#A9542F" text-anchor="middle">${label}</text></svg>`);
     }
 
-    const GALLERY_PHOTOS = [
+    const DEFAULT_GALLERY_PHOTOS = [
       { url:'https://images.unsplash.com/photo-1587300003388-59208cc962cb?auto=format&fit=crop&w=900&q=80', caption:'Amplios espacios verdes para correr y explorar seguros' },
       { url:'https://images.unsplash.com/photo-1530281700549-e82e7bf110d6?auto=format&fit=crop&w=900&q=80', caption:'Socialización supervisada por tamaños y temperamentos' },
       { url:'https://images.unsplash.com/photo-1544568100-847a948585b9?auto=format&fit=crop&w=900&q=80', caption:'Atención afectuosa y compañía constante todo el día' },
@@ -601,13 +605,22 @@
 
     let lightboxIndex = 0;
 
-    function initPublicSite() {
-      $('galleryGrid').innerHTML = GALLERY_PHOTOS.map((item, idx) => `
+    function getActiveGalleryPhotos() {
+      return (appState.gallery && appState.gallery.length > 0) ? appState.gallery : DEFAULT_GALLERY_PHOTOS;
+    }
+
+    function renderPublicGallery() {
+      const photos = getActiveGalleryPhotos();
+      $('galleryGrid').innerHTML = photos.map((item, idx) => `
         <div class="gallery-item" onclick="openLightbox(${idx})" tabindex="0" role="button" aria-label="Ampliar foto: ${escapeHtml(item.caption)}" onkeydown="if(event.key==='Enter') openLightbox(${idx})">
           <img src="${item.url}" alt="${escapeHtml(item.caption)}" loading="lazy" onerror="this.src=fallbackDogSvg('${escapeHtml(item.caption)}')" />
           <div class="gallery-caption">${escapeHtml(item.caption)}</div>
         </div>
       `).join('');
+    }
+
+    function initPublicSite() {
+      renderPublicGallery();
 
       $('faqList').innerHTML = FAQ_DATA.map((item, idx) => `
         <div class="faq-item ${idx===0?'open':''}">
@@ -623,28 +636,35 @@
       syncPublicFormDates();
     }
 
-    async function loadPublicSettingsFromSupabase() {
+    async function loadPublicDataFromSupabase() {
       if (!sb) return;
       try {
-        const { data, error } = await sb.from('app_settings').select('*').eq('id', 'main').maybeSingle();
-        if (!error && data) {
-          appState.settings = settingsFromRow(data);
+        const [resSet, resGal] = await Promise.all([
+          sb.from('app_settings').select('*').eq('id', 'main').maybeSingle(),
+          sb.from('gallery_photos').select('*').order('created_at', { ascending: false })
+        ]);
+        if (!resSet.error && resSet.data) {
+          appState.settings = settingsFromRow(resSet.data);
           publicSettingsLoadedFromDb = true;
-          updateBranding();
-          updatePublicCalculator();
-          syncPublicFormDates();
         }
+        if (!resGal.error && Array.isArray(resGal.data)) {
+          appState.gallery = resGal.data.map(galleryFromRow);
+        }
+        updateBranding();
+        updatePublicCalculator();
+        syncPublicFormDates();
+        renderPublicGallery();
       } catch (e) {}
     }
 
     function toggleFaq(btn) { const item = btn.closest('.faq-item'); const open = item.classList.toggle('open'); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
     function openLightbox(idx) { lightboxIndex = idx; renderLightbox(); $('lightboxModal').classList.remove('hidden'); }
     function closeLightbox() { $('lightboxModal').classList.add('hidden'); }
-    function shiftLightbox(step) { lightboxIndex = (lightboxIndex + step + GALLERY_PHOTOS.length) % GALLERY_PHOTOS.length; renderLightbox(); }
+    function shiftLightbox(step) { const p = getActiveGalleryPhotos(); lightboxIndex = (lightboxIndex + step + p.length) % p.length; renderLightbox(); }
     function renderLightbox() {
-      const item = GALLERY_PHOTOS[lightboxIndex], imgEl = $('lightboxImg');
+      const photos = getActiveGalleryPhotos(), item = photos[lightboxIndex] || photos[0], imgEl = $('lightboxImg');
       imgEl.src = item.url; imgEl.alt = item.caption; imgEl.onerror = () => { imgEl.src = fallbackDogSvg(item.caption); };
-      $('lightboxCap').textContent = `${item.caption} (${lightboxIndex+1} / ${GALLERY_PHOTOS.length})`;
+      $('lightboxCap').textContent = `${item.caption} (${lightboxIndex+1} / ${photos.length})`;
     }
     document.addEventListener('keydown', (e) => {
       if ($('lightboxModal').classList.contains('hidden')) return;
@@ -746,32 +766,19 @@
 
     function showAdminLogin() { $('publicSite').classList.add('hidden'); $('loginView').classList.remove('hidden'); window.scrollTo({ top:0 }); }
     function hideAdminLogin() { $('loginView').classList.add('hidden'); $('publicSite').classList.remove('hidden'); }
-    function previewPublicSite() { $('appShell').classList.add('hidden'); $('publicSite').classList.remove('hidden'); updatePublicCalculator(); syncPublicFormDates(); window.scrollTo({ top:0 }); }
+    function previewPublicSite() { $('appShell').classList.add('hidden'); $('publicSite').classList.remove('hidden'); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); window.scrollTo({ top:0 }); }
 
     /* ============================================================
        SUPABASE MAPPERS, LOAD & REALTIME SYNC
     ============================================================ */
     let appState = {
       settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true },
-      clients:[], dogs:[], bookings:[]
+      clients:[], dogs:[], bookings:[], gallery:[]
     };
 
-    const settingsFromRow = (r) => ({
-      kennelName: r?.kennel_name || 'Mi mejor amigo',
-      defaultDailyRate: Number(r?.default_daily_rate ?? FALLBACK_DAILY_RATE),
-      defaultPickupCost: Number(r?.default_pickup_cost ?? FALLBACK_PICKUP_COST),
-      defaultDropoffCost: Number(r?.default_dropoff_cost ?? FALLBACK_DROPOFF_COST),
-      chargeExtraDayAfter24h: r?.charge_extra_day_after_24h !== undefined ? Boolean(r.charge_extra_day_after_24h) : true
-    });
-    const settingsToRow = (s) => ({
-      id: 'main',
-      kennel_name: s.kennelName || 'Mi mejor amigo',
-      default_daily_rate: Number(s.defaultDailyRate || 0),
-      default_pickup_cost: Number(s.defaultPickupCost || 0),
-      default_dropoff_cost: Number(s.defaultDropoffCost || 0),
-      charge_extra_day_after_24h: Boolean(s.chargeExtraDayAfter24h),
-      updated_at: new Date().toISOString()
-    });
+    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true });
+    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), updated_at:new Date().toISOString() });
+    const galleryFromRow = (r) => ({ id:r.id, url:r.image_data, caption:r.caption||'Momentos en Mi mejor amigo', createdAt:r.created_at });
     const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
     const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
     const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
@@ -780,11 +787,12 @@
     const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
 
     async function loadAllFromSupabase() {
-      const [resSet, resCli, resDog, resBook] = await Promise.all([
+      const [resSet, resCli, resDog, resBook, resGal] = await Promise.all([
         sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
         sb.from('clients').select('*').order('name'),
         sb.from('dogs').select('*').order('name'),
-        sb.from('bookings').select('*').order('check_in_date', { ascending:false })
+        sb.from('bookings').select('*').order('check_in_date', { ascending:false }),
+        sb.from('gallery_photos').select('*').order('created_at', { ascending:false })
       ]);
       const err = resSet.error || resCli.error || resDog.error || resBook.error;
       if (err) { alert('Error conectando con Supabase: ' + err.message); return; }
@@ -792,7 +800,8 @@
       appState.clients = (resCli.data || []).map(clientFromRow);
       appState.dogs = (resDog.data || []).map(dogFromRow);
       appState.bookings = (resBook.data || []).map(bookingFromRow);
-      updateBranding(); updatePublicCalculator(); syncPublicFormDates();
+      if (!resGal.error && Array.isArray(resGal.data)) appState.gallery = resGal.data.map(galleryFromRow);
+      updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery();
     }
 
     function setRealtimeStatus(connected) {
@@ -808,6 +817,12 @@
       realtimeChannel = sb.channel('mma-realtime-sync')
         .on('postgres_changes', { event:'*', schema:'public', table:'app_settings' }, (p) => {
           if (p.new) { appState.settings = settingsFromRow(p.new); publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates(); if (currentView === 'configuracion') renderCurrentView(); }
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'gallery_photos' }, (p) => {
+          if (p.eventType === 'DELETE') appState.gallery = appState.gallery.filter(g => g.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.gallery, galleryFromRow(p.new));
+          renderPublicGallery();
+          if (currentView === 'configuracion') renderCurrentView();
         })
         .on('postgres_changes', { event:'*', schema:'public', table:'clients' }, (p) => {
           if (p.eventType === 'DELETE') { const id = p.old.id; appState.clients = appState.clients.filter(c => c.id !== id); appState.dogs = appState.dogs.filter(d => d.clientId !== id); appState.bookings = appState.bookings.filter(b => b.clientId !== id); }
@@ -1097,7 +1112,7 @@
               <div class="form-grid">
                 <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
                 <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
-                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
+                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
               </div>
               <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar tarifas en Supabase</button>
             </form>
@@ -1107,19 +1122,109 @@
               <button type="submit" class="btn btn-secondary btn-sm" style="align-self:flex-start;">Actualizar contraseña</button>
             </form>
           </div>
-          <div class="card">
-            <div class="card-header"><div class="card-title">💾 Copias de seguridad (Supabase)</div></div>
-            <p class="muted" style="margin-bottom:14px;">Todos los datos viven únicamente en Supabase sin base local. Exporta o restaura copias JSON cuando lo necesites.</p>
-            <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
-              <button class="btn btn-sage" onclick="exportBackup()">⬇ Descargar respaldo (.json)</button>
-              <label class="btn btn-secondary" style="cursor:pointer;">⬆ Importar respaldo (.json) hacia Supabase<input type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" /></label>
-              <button class="btn btn-secondary" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button>
-              <hr style="width:100%;border:none;border-top:1px solid var(--border);margin:6px 0;" />
-              <button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Borrar todos los registros de Supabase</button>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card">
+              <div class="card-header"><div class="card-title">📸 Galería de fotos (Página web pública)</div></div>
+              <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Sube fotos de los perros en la guardería para mostrarlas automáticamente en la sección <strong>Galería de Fotos</strong> de la página pública.</p>
+              <div class="form-group" style="margin-bottom:10px;">
+                <label for="galCaptionInput">Descripción / Nombre del perro (opcional)</label>
+                <input id="galCaptionInput" class="input" type="text" placeholder="Ej. Toby jugando en el jardín" />
+              </div>
+              <label class="btn btn-primary" style="cursor:pointer;">
+                📷 Subir foto(s) a la galería
+                <input id="galFileInput" type="file" accept="image/*" multiple class="hidden" onchange="uploadGalleryPhotos(event)" />
+              </label>
+
+              ${appState.gallery.length === 0
+                ? `<div class="muted" style="margin-top:12px;font-size:.82rem;">Aún no subiste fotos propias (se muestran fotos ilustrativas en la web hasta que subas la primera).</div>`
+                : `<div class="admin-gal-grid">${appState.gallery.map(g => `
+                    <div class="admin-gal-card">
+                      <img src="${g.url}" alt="${escapeHtml(g.caption)}" />
+                      <div class="admin-gal-foot">
+                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(g.caption)}">${escapeHtml(g.caption)}</span>
+                        <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px;" onclick="deleteGalleryPhoto('${g.id}')" title="Quitar foto">✕</button>
+                      </div>
+                    </div>
+                  `).join('')}</div>`
+              }
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">💾 Copias de seguridad (Supabase)</div></div>
+              <p class="muted" style="margin-bottom:14px;">Todos los datos viven únicamente en Supabase sin base local. Exporta o restaura copias JSON cuando lo necesites.</p>
+              <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+                <button class="btn btn-sage" onclick="exportBackup()">⬇ Descargar respaldo (.json)</button>
+                <label class="btn btn-secondary" style="cursor:pointer;">⬆ Importar respaldo (.json) hacia Supabase<input type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" /></label>
+                <button class="btn btn-secondary" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button>
+                <hr style="width:100%;border:none;border-top:1px solid var(--border);margin:6px 0;" />
+                <button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Borrar todos los registros de Supabase</button>
+              </div>
             </div>
           </div>
         </div>
       `;
+    }
+
+    function compressImageToDataUrl(file, maxDim = 900, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+            const c = document.createElement('canvas'); c.width = w; c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        r.onerror = reject;
+        r.readAsDataURL(file);
+      });
+    }
+
+    async function uploadGalleryPhotos(e) {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      const customCaption = $('galCaptionInput')?.value.trim() || '';
+      toast(`Optimizando y subiendo ${files.length} foto(s)...`);
+
+      try {
+        const rows = [];
+        for (const f of files) {
+          const dataUrl = await compressImageToDataUrl(f, 900, 0.78);
+          const cleanName = f.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+          rows.push({
+            id: uid('gal'),
+            image_data: dataUrl,
+            caption: customCaption || cleanName || 'Momentos en Mi mejor amigo'
+          });
+        }
+        const { data, error } = await sb.from('gallery_photos').insert(rows).select();
+        if (error) { alert('Error subiendo fotos a Supabase: ' + error.message); return; }
+        (data || rows).forEach(r => appState.gallery.unshift(galleryFromRow(r)));
+        if ($('galCaptionInput')) $('galCaptionInput').value = '';
+        e.target.value = '';
+        renderPublicGallery();
+        renderCurrentView();
+        toast('Foto(s) agregadas a la galería pública');
+      } catch (err) {
+        alert('Error procesando imagen: ' + (err.message || err));
+      }
+    }
+
+    async function deleteGalleryPhoto(photoId) {
+      if (!confirm('¿Quitar esta foto de la galería pública?')) return;
+      const { error } = await sb.from('gallery_photos').delete().eq('id', photoId);
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.gallery = appState.gallery.filter(g => g.id !== photoId);
+      renderPublicGallery();
+      renderCurrentView();
+      toast('Foto eliminada de la galería');
     }
 
     async function toggleExtraDayRule() {
@@ -1257,10 +1362,10 @@
       showModal(`<div class="modal"><div class="modal-header"><h3>${dog?`Editar ficha de ${escapeHtml(dog.name)}`:'Nueva ficha de perro'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveDogForm(event,'${dog?dog.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;flex:1;"><div class="modal-body"><div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap;"><div id="dogPhotoPreview">${renderAvatar(dog||{name:'?'},'avatar-lg')}</div><div><label class="btn btn-secondary btn-sm" style="cursor:pointer;">📷 Subir foto<input type="file" accept="image/*" class="hidden" onchange="handleDogPhotoUpload(event)"/></label>${tempPhotoDataUrl?`<button type="button" class="btn btn-danger btn-sm" onclick="tempPhotoDataUrl='';$('dogPhotoPreview').innerHTML='<div class=\\'avatar avatar-lg\\'>🐶</div>';">Quitar</button>`:''}</div></div><div class="form-grid"><div class="form-group full"><label>Propietario (Cliente) *</label><select id="fDogClientId" class="input" onchange="toggleInlineClientFields()">${appState.clients.map(c=>`<option value="${c.id}" ${selCli===c.id?'selected':''}>${escapeHtml(c.name)} (${escapeHtml(c.phone)})</option>`).join('')}<option value="NEW" ${selCli==='NEW'?'selected':''}>+ Crear nuevo propietario...</option></select></div><div id="inlineNewClientBox" class="form-group full ${selCli==='NEW'?'':'hidden'}" style="background:var(--surface-soft);padding:12px;border-radius:12px;"><div class="form-grid"><div class="form-group"><label>Nombre del propietario *</label><input id="fNewCliName" class="input"/></div><div class="form-group"><label>Teléfono *</label><input id="fNewCliPhone" class="input"/></div><div class="form-group full"><label>Dirección</label><input id="fNewCliAddress" class="input"/></div></div></div><div class="form-group"><label>Nombre del perro *</label><input id="fDogName" class="input" required value="${escapeHtml(dog?.name||'')}"/></div><div class="form-group"><label>Raza</label><input id="fDogBreed" class="input" value="${escapeHtml(dog?.breed||'')}"/></div><div class="form-group"><label>Fecha de nacimiento</label><input id="fDogDob" class="input" type="date" value="${escapeHtml(dog?.dob||'')}"/></div><div class="form-group"><label>Edad aproximada</label><input id="fDogAgeText" class="input" value="${escapeHtml(dog?.ageText||'')}" placeholder="Ej. 2 años"/></div><div class="form-group"><label>Sexo</label><select id="fDogSex" class="input"><option value="Macho" ${dog?.sex==='Macho'?'selected':''}>Macho</option><option value="Hembra" ${dog?.sex==='Hembra'?'selected':''}>Hembra</option></select></div><div class="form-group full"><label>Información veterinaria y cuidados especiales</label><textarea id="fVetInfo">${escapeHtml(dog?.vetInfo||'')}</textarea></div><div class="form-group full"><label>Observaciones</label><textarea id="fDogNotes">${escapeHtml(dog?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${dog?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteDog('${dog.id}')">Eliminar perro</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar perro</button></div></div></form></div>`);
     }
     function toggleInlineClientFields() { $('inlineNewClientBox').classList.toggle('hidden', $('fDogClientId').value !== 'NEW'); }
-    function handleDogPhotoUpload(e) {
-      const f = e.target.files[0]; if (!f) return; const r = new FileReader();
-      r.onload = (ev) => { const img = new Image(); img.onload = () => { const m=320; let w=img.width,h=img.height; if(w>h&&w>m){h=Math.round(h*m/w);w=m;} else if(h>=w&&h>m){w=Math.round(w*m/h);h=m;} const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); tempPhotoDataUrl=c.toDataURL('image/jpeg',.78); $('dogPhotoPreview').innerHTML=`<img src="${tempPhotoDataUrl}" class="avatar avatar-lg"/>`; }; img.src = ev.target.result; };
-      r.readAsDataURL(f);
+    async function handleDogPhotoUpload(e) {
+      const f = e.target.files[0]; if (!f) return;
+      tempPhotoDataUrl = await compressImageToDataUrl(f, 320, 0.78);
+      $('dogPhotoPreview').innerHTML = `<img src="${tempPhotoDataUrl}" class="avatar avatar-lg"/>`;
     }
     async function saveDogForm(e, dogId) {
       e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
@@ -1495,7 +1600,7 @@
       const cleanKey = (SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('TU_SUPABASE')) ? SUPABASE_ANON_KEY.trim() : '';
       if (!cleanUrl || !cleanKey || !window.supabase) { $('configWarningBox').classList.remove('hidden'); return; }
       sb = window.supabase.createClient(cleanUrl, cleanKey);
-      await loadPublicSettingsFromSupabase();
+      await loadPublicDataFromSupabase();
       try {
         const { data: { session } } = await sb.auth.getSession();
         if (session && session.user) await enterApp(session.user);
