@@ -48,6 +48,10 @@
     .btn-secondary:hover { background:var(--surface-soft); }
     .btn-danger { background:var(--danger-soft); color:var(--danger); }
     .btn-danger:hover { background:#f6d5d5; }
+    .btn-ig { background:linear-gradient(135deg,#F58529,#DD2A7B,#8134AF); color:#fff; }
+    .btn-ig:hover { filter:brightness(.94); }
+    .btn-google { background:#FFFFFF; border:1px solid var(--border); color:#1F1F1F; }
+    .btn-google:hover { background:var(--surface-soft); }
     .btn-sm { padding:6px 11px; font-size:.82rem; border-radius:8px; }
     .btn-lg { padding:13px 24px; font-size:1rem; border-radius:13px; }
     .btn-icon { width:34px; height:34px; padding:0; border-radius:8px; }
@@ -92,7 +96,8 @@
     .hero-h1 { font-size:clamp(2rem,4.2vw,3rem); font-weight:850; line-height:1.12; letter-spacing:-.02em; margin-bottom:16px; }
     .hero-h1 span { color:var(--primary); }
     .hero-lead { font-size:1.06rem; color:var(--text-muted); margin-bottom:22px; max-width:560px; }
-    .hero-ctas { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
+    .hero-ctas { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+    .social-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px; }
     .hero-visual { position:relative; border-radius:24px; overflow:hidden; border:4px solid var(--surface); box-shadow:var(--shadow-md); aspect-ratio:4/3; background:var(--primary-soft); }
     .hero-visual img { width:100%; height:100%; object-fit:cover; }
     .hero-badge-float { position:absolute; bottom:14px; left:14px; right:14px; background:rgba(255,255,255,.94); backdrop-filter:blur(8px); padding:12px 15px; border-radius:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:var(--shadow-sm); }
@@ -136,10 +141,16 @@
     .admin-gal-card img { width:100%; aspect-ratio:4/3; object-fit:cover; }
     .admin-gal-foot { padding:6px 8px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:.75rem; }
 
+    /* Testimonios & Reseñas */
     .stars { color:#E89B2D; font-size:1.05rem; letter-spacing:2px; margin-bottom:8px; }
     .testi-card { display:flex; flex-direction:column; justify-content:space-between; gap:14px; }
     .testi-author { display:flex; align-items:center; gap:10px; border-top:1px solid var(--border); padding-top:12px; }
-    .testi-avatar { width:40px; height:40px; border-radius:50%; background:var(--primary-soft); color:var(--primary-dark); display:flex; align-items:center; justify-content:center; font-weight:800; }
+    .testi-avatar { width:40px; height:40px; border-radius:50%; background:var(--primary-soft); color:var(--primary-dark); display:flex; align-items:center; justify-content:center; font-weight:800; flex-shrink:0; }
+    .star-picker { display:flex; gap:6px; align-items:center; }
+    .star-pick-btn { font-size:1.6rem; color:#D7CFC4; transition:transform .12s, color .12s; line-height:1; }
+    .star-pick-btn.active { color:#E89B2D; }
+    .star-pick-btn:hover { transform:scale(1.15); }
+    .review-form-box { max-width:740px; margin:28px auto 0; background:linear-gradient(135deg,#FFFBF7,#FCEEE6); border:1px solid #EBD3C4; border-radius:18px; padding:24px; }
 
     .faq-list { max-width:820px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
     .faq-item { background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
@@ -153,6 +164,7 @@
     .pub-footer { background:#2C2A29; color:#EAE4DC; padding:36px 20px; margin-top:24px; }
     .pub-footer-inner { max-width:1200px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:20px; flex-wrap:wrap; }
 
+    /* BOTÓN FLOTANTE WHATSAPP A LA IZQUIERDA */
     .wa-float { position:fixed; left:20px; bottom:20px; z-index:45; display:inline-flex; align-items:center; gap:9px; background:var(--wa); color:#fff; padding:13px 18px; border-radius:999px; font-weight:700; font-size:.92rem; box-shadow:0 8px 24px rgba(37,211,102,.38); animation:waPulse 2.8s infinite; }
     .wa-float:hover { background:var(--wa-dark); transform:translateY(-2px); }
     @keyframes waPulse { 0%,100%{box-shadow:0 8px 24px rgba(37,211,102,.38),0 0 0 0 rgba(37,211,102,.45)} 50%{box-shadow:0 8px 24px rgba(37,211,102,.38),0 0 0 12px rgba(37,211,102,0)} }
@@ -285,7 +297,7 @@
         </a>
         <nav class="pub-links" aria-label="Navegación principal">
           <a href="#servicios">Servicios</a><a href="#calculadora">Calculadora</a><a href="#galeria">Galería</a>
-          <a href="#testimonios">Testimonios</a><a href="#faq">Preguntas</a><a href="#reservar">Reservar</a>
+          <a href="#testimonios">Reseñas</a><a href="#faq">Preguntas</a><a href="#reservar">Reservar</a>
         </nav>
         <div class="pub-actions">
           <a href="#reservar" class="btn btn-primary btn-sm">Reservar</a>
@@ -306,12 +318,13 @@
               <a href="#calculadora" class="btn btn-secondary btn-lg">🧮 Calcular estadía</a>
             </div>
             <p class="muted">📲 Consultas directas al <strong>+598 97 462 055</strong> · Cupos limitados por día para garantizar cuidado personalizado.</p>
+            <div id="pubHeroSocials" class="social-bar hidden"></div>
           </div>
           <div class="hero-visual">
             <img src="https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=1000&q=80" alt="Perros felices jugando en la guardería canina Mi mejor amigo" onerror="this.src=fallbackDogSvg('Espacio seguro de juego')" />
             <div class="hero-badge-float">
-              <div><strong style="font-size:.95rem;">★★★★★ 4.9 / 5.0 en reseñas</strong><div class="muted" style="font-size:.78rem;">Familias tranquilas, mascotas felices</div></div>
-              <a href="#reservar" class="btn btn-primary btn-sm">Consultar hoy</a>
+              <div><strong id="heroRatingSummary" style="font-size:.95rem;">★★★★★ 5.0 / 5.0 en reseñas</strong><div class="muted" style="font-size:.78rem;">Familias tranquilas, mascotas felices</div></div>
+              <a href="#testimonios" class="btn btn-primary btn-sm">Ver reseñas</a>
             </div>
           </div>
         </div>
@@ -319,8 +332,8 @@
 
       <div class="trust-strip" aria-label="Indicadores de confianza">
         <div class="trust-grid">
-          <div class="trust-card"><div class="trust-ico" style="background:var(--primary-soft);color:var(--primary);">🏆</div><div><div class="trust-num">+6 años</div><div class="trust-txt">De experiencia en cuidado canino</div></div></div>
-          <div class="trust-card"><div class="trust-ico" style="background:var(--sage-soft);color:var(--sage);">🐾</div><div><div class="trust-num">+ 400 mascotas</div><div class="trust-txt">Cuidadas con amor y responsabilidad</div></div></div>
+          <div class="trust-card"><div class="trust-ico" style="background:var(--primary-soft);color:var(--primary);">🏆</div><div><div class="trust-num">+8 años</div><div class="trust-txt">De experiencia en cuidado canino</div></div></div>
+          <div class="trust-card"><div class="trust-ico" style="background:var(--sage-soft);color:var(--sage);">🐾</div><div><div class="trust-num">+1.200 mascotas</div><div class="trust-txt">Cuidadas con amor y responsabilidad</div></div></div>
           <div class="trust-card"><div class="trust-ico" style="background:var(--blue-soft);color:var(--blue);">❤️</div><div><div class="trust-num">100% Personalizada</div><div class="trust-txt">Atención adaptada a cada carácter</div></div></div>
           <div class="trust-card"><div class="trust-ico" style="background:var(--amber-soft);color:var(--amber);">🛡️</div><div><div class="trust-num">Espacio Seguro</div><div class="trust-txt">Libre de jaulas, cerco y supervisión</div></div></div>
         </div>
@@ -397,14 +410,42 @@
       <section id="galeria" class="pub-section">
         <div class="section-head"><span class="section-tag">Galería de Fotos</span><h2>Conoce nuestros espacios y momentos felices</h2><p class="muted">Toca cualquier imagen para ampliarla en pantalla completa.</p></div>
         <div class="gallery-grid" id="galleryGrid"></div>
+        <div id="pubGallerySocial" class="social-bar hidden" style="justify-content:center; margin-top:22px;"></div>
       </section>
 
+      <!-- TESTIMONIOS + FORMULARIO DE RESEÑA -->
       <section id="testimonios" class="pub-section" style="padding-top:16px;">
-        <div class="section-head"><span class="section-tag">Testimonios</span><h2>Lo que dicen las familias que confían en nosotros</h2><p class="muted">Experiencias reales de propietarios que dejan a sus perros en Mi mejor amigo.</p></div>
-        <div class="grid-3">
-          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"Dejé a Toby y Milo por cinco días y volvieron felices. Todos los días me mandaron fotos jugando y durmiendo tranquilos. ¡Súper recomendable!"</p></div><div class="testi-author"><div class="testi-avatar">LF</div><div><strong>Amalia </strong><div class="muted" style="font-size:.78rem;">Dueña de Toby y Milo</div></div></div></article>
-          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"El servicio de traslado puerta a puerta me salvó la semana. Luna es tímida pero la integraron con muchísima paciencia y cariño."</p></div><div class="testi-author"><div class="testi-avatar">CM</div><div><strong>Carlos </strong><div class="muted" style="font-size:.78rem;">Dueño de Luna</div></div></div></article>
-          <article class="card testi-card"><div><div class="stars" aria-label="5 de 5 estrellas">★★★★★</div><p>"Rocco toma medicación y come dieta especial; cumplieron todo al pie de la letra. Se nota el amor y el profesionalismo del equipo."</p></div><div class="testi-author"><div class="testi-avatar">SP</div><div><strong>Gabriela </strong><div class="muted" style="font-size:.78rem;">Dueña de Rocco</div></div></div></article>
+        <div class="section-head">
+          <span class="section-tag">Testimonios y Reseñas</span>
+          <h2>Lo que dicen las familias que confían en nosotros</h2>
+          <p class="muted">Experiencias reales de propietarios que dejan a sus perros en Mi mejor amigo.</p>
+          <div id="pubTestimonialsSocial" class="social-bar hidden" style="justify-content:center; margin-top:14px;"></div>
+        </div>
+
+        <div class="grid-3" id="reviewsGrid"></div>
+
+        <div class="review-form-box">
+          <h3 style="font-size:1.25rem; margin-bottom:4px;">✍️ ¿Ya trajiste a tu perro? ¡Déjanos tu reseña!</h3>
+          <p class="muted" style="margin-bottom:14px;">Tu opinión ayuda a otras familias a elegir con confianza.</p>
+          <form id="publicReviewForm" onsubmit="submitPublicReview(event)" class="form-grid">
+            <div class="form-group"><label for="revAuthor">Tu nombre *</label><input id="revAuthor" class="input" type="text" required placeholder="Ej. Laura Gómez" /></div>
+            <div class="form-group"><label for="revPet">Nombre de tu perro (opcional)</label><input id="revPet" class="input" type="text" placeholder="Ej. Rocco" /></div>
+            <div class="form-group full">
+              <label>Calificación *</label>
+              <div class="star-picker" id="revStarPicker" role="radiogroup" aria-label="Calificación de 1 a 5 estrellas">
+                <button type="button" class="star-pick-btn active" onclick="setReviewRating(1)">★</button>
+                <button type="button" class="star-pick-btn active" onclick="setReviewRating(2)">★</button>
+                <button type="button" class="star-pick-btn active" onclick="setReviewRating(3)">★</button>
+                <button type="button" class="star-pick-btn active" onclick="setReviewRating(4)">★</button>
+                <button type="button" class="star-pick-btn active" onclick="setReviewRating(5)">★</button>
+                <span id="revRatingText" class="muted" style="margin-left:8px; font-weight:600;">5 / 5 estrellas</span>
+              </div>
+              <input id="revRating" type="hidden" value="5" />
+            </div>
+            <div class="form-group full"><label for="revComment">Tu experiencia *</label><textarea id="revComment" required placeholder="Cuéntanos cómo la pasó tu mascota..."></textarea></div>
+            <div class="form-group full"><button id="revSubmitBtn" type="submit" class="btn btn-primary">Publicar reseña</button></div>
+          </form>
+          <div id="revSuccessMsg" class="hidden" style="margin-top:12px; padding:10px 12px; background:var(--sage-soft); color:var(--sage); border-radius:10px; font-weight:600; font-size:.88rem;"></div>
         </div>
       </section>
 
@@ -416,8 +457,9 @@
 
     <footer class="pub-footer">
       <div class="pub-footer-inner">
-        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · Costa de Oro · Uruguay · WhatsApp: +598 97 462 055</div></div>
+        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · WhatsApp: +598 97 462 055</div></div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <span id="pubFooterSocials" style="display:inline-flex; gap:8px; flex-wrap:wrap;"></span>
           <a href="https://wa.me/59897462055?text=Hola!%20Quisiera%20hacer%20una%20consulta%20sobre%20la%20guarder%C3%ADa%20canina." target="_blank" rel="noopener" class="btn btn-wa btn-sm">💬 WhatsApp Directo</a>
           <button type="button" class="btn btn-secondary btn-sm" onclick="showAdminLogin()">🔐 Acceso Equipo</button>
         </div>
@@ -505,6 +547,17 @@
       try { return new URL(raw.trim()).origin; } catch (e) { return raw.trim().replace(/\/rest\/v1.*$/i, '').replace(/\/+$/, ''); }
     }
 
+    function sanitizeExternalUrl(raw) {
+      if (!raw) return '';
+      let s = String(raw).trim();
+      if (!s) return '';
+      if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+      try {
+        const u = new URL(s);
+        return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+      } catch (e) { return ''; }
+    }
+
     let sb = null, realtimeChannel = null, currentSessionUser = null, publicSettingsLoadedFromDb = false;
 
     const MENU_ITEMS = [
@@ -516,7 +569,7 @@
       { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
       { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
       { id: 'historial', label: 'Historial', short: 'Historial', icon: '📚', subtitle: 'Registro permanente de estadías' },
-      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas, galería web, regla 24 hs y respaldos' }
+      { id: 'configuracion', label: 'Configuración', short: 'Ajustes', icon: '⚙️', subtitle: 'Tarifas, redes sociales, galería, reseñas y respaldos' }
     ];
 
     const BOOKING_STATUSES = ['Reservado', 'Confirmado', 'Ingresado a la guardería', 'Finalizado', 'Cancelado'];
@@ -580,7 +633,7 @@
     function renderAvatar(dog, sizeClass = '') { return (dog && dog.photo) ? `<img src="${dog.photo}" alt="${escapeHtml(dog.name)}" class="avatar ${sizeClass}" />` : `<div class="avatar ${sizeClass}">${dog?.name ? escapeHtml(dog.name.charAt(0).toUpperCase()) : '🐶'}</div>`; }
 
     /* ============================================================
-       SECCIÓN PÚBLICA: GALERÍA DINÁMICA, FAQ, CALCULADORA Y WHATSAPP
+       SECCIÓN PÚBLICA: GALERÍA, RESEÑAS, REDES SOCIALES, FAQ, WA
     ============================================================ */
     function fallbackDogSvg(label) {
       return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#FCEEE6"/><circle cx="400" cy="250" r="95" fill="#C86D44" opacity="0.22"/><text x="400" y="275" font-size="92" text-anchor="middle">🐾</text><text x="400" y="390" font-family="Arial,sans-serif" font-size="26" font-weight="bold" fill="#A9542F" text-anchor="middle">${label}</text></svg>`);
@@ -595,6 +648,12 @@
       { url:'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=900&q=80', caption:'Cuidados personalizados y reportes diarios con fotos' }
     ];
 
+    const DEFAULT_REVIEWS = [
+      { id:'def_1', authorName:'Lucía Fernández', petName:'Toby y Milo', rating:5, comment:'Dejé a Toby y Milo por cinco días y volvieron felices. Todos los días me mandaron fotos jugando y durmiendo tranquilos. ¡Súper recomendable!', approved:true },
+      { id:'def_2', authorName:'Carlos Méndez', petName:'Luna', rating:5, comment:'El servicio de traslado puerta a puerta me salvó la semana. Luna es tímida pero la integraron con muchísima paciencia y cariño.', approved:true },
+      { id:'def_3', authorName:'Sofía Pereira', petName:'Rocco', rating:5, comment:'Rocco toma medicación y come dieta especial; cumplieron todo al pie de la letra. Se nota el amor y el profesionalismo del equipo.', approved:true }
+    ];
+
     const FAQ_DATA = [
       { q:'¿Cuáles son los horarios de ingreso y retiro?', a:'Nuestro horario habitual de atención es de lunes a domingos de 08:30 a 19:30 hs con horario coordinado. La calculadora de la página aplica automáticamente nuestra tarifa vigente según las horas o días de estadía.' },
       { q:'¿Qué vacunas son requeridas para ingresar a la guardería?', a:'Exigimos carné sanitario al día con vacuna séxtuple/quíntuple, antirrábica vigente y desparasitación interna y externa (pipeta o comprimido antipulgas/garrapatas al día).' },
@@ -605,9 +664,7 @@
 
     let lightboxIndex = 0;
 
-    function getActiveGalleryPhotos() {
-      return (appState.gallery && appState.gallery.length > 0) ? appState.gallery : DEFAULT_GALLERY_PHOTOS;
-    }
+    const getActiveGalleryPhotos = () => (appState.gallery && appState.gallery.length > 0) ? appState.gallery : DEFAULT_GALLERY_PHOTOS;
 
     function renderPublicGallery() {
       const photos = getActiveGalleryPhotos();
@@ -619,8 +676,97 @@
       `).join('');
     }
 
+    function renderPublicSocialLinks() {
+      const ig = sanitizeExternalUrl(appState.settings.instagramUrl);
+      const gg = sanitizeExternalUrl(appState.settings.googleUrl);
+
+      const igBtn = (cls = 'btn-sm') => ig ? `<a href="${escapeHtml(ig)}" target="_blank" rel="noopener noreferrer" class="btn btn-ig ${cls}">📸 Instagram</a>` : '';
+      const ggBtn = (cls = 'btn-sm', lbl = '📍 Ver en Google') => gg ? `<a href="${escapeHtml(gg)}" target="_blank" rel="noopener noreferrer" class="btn btn-google ${cls}">${lbl}</a>` : '';
+
+      const heroHtml = [igBtn('btn-sm'), ggBtn('btn-sm', '⭐ Google')].filter(Boolean).join('');
+      $('pubHeroSocials').innerHTML = heroHtml;
+      $('pubHeroSocials').classList.toggle('hidden', !heroHtml);
+
+      const galHtml = ig ? `<a href="${escapeHtml(ig)}" target="_blank" rel="noopener noreferrer" class="btn btn-ig">📸 Ver más fotos y videos en Instagram →</a>` : '';
+      $('pubGallerySocial').innerHTML = galHtml;
+      $('pubGallerySocial').classList.toggle('hidden', !galHtml);
+
+      const testHtml = [ggBtn('btn-sm', '📍 Ver reseñas en Google'), igBtn('btn-sm')].filter(Boolean).join('');
+      $('pubTestimonialsSocial').innerHTML = testHtml;
+      $('pubTestimonialsSocial').classList.toggle('hidden', !testHtml);
+
+      $('pubFooterSocials').innerHTML = [igBtn('btn-sm'), ggBtn('btn-sm', '📍 Google')].filter(Boolean).join('');
+    }
+
+    function renderPublicReviews() {
+      const approved = (appState.reviews || []).filter(r => r.approved);
+      const list = approved.length > 0 ? approved : DEFAULT_REVIEWS;
+      const avg = (list.reduce((s, r) => s + Number(r.rating || 5), 0) / list.length).toFixed(1);
+      $('heroRatingSummary').textContent = `★★★★★ ${avg} / 5.0 (${list.length} ${list.length === 1 ? 'reseña' : 'reseñas'})`;
+
+      $('reviewsGrid').innerHTML = list.map(r => {
+        const initials = (r.authorName || 'C').split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase();
+        const stars = '★'.repeat(Math.min(5, Math.max(1, r.rating))) + '☆'.repeat(Math.max(0, 5 - r.rating));
+        return `
+          <article class="card testi-card">
+            <div>
+              <div class="stars" aria-label="${r.rating} de 5 estrellas">${stars}</div>
+              <p>"${escapeHtml(r.comment)}"</p>
+            </div>
+            <div class="testi-author">
+              <div class="testi-avatar">${escapeHtml(initials)}</div>
+              <div>
+                <strong>${escapeHtml(r.authorName)}</strong>
+                <div class="muted" style="font-size:.78rem;">${r.petName ? `Dueño/a de ${escapeHtml(r.petName)}` : 'Cliente de la guardería'}</div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function setReviewRating(val) {
+      $('revRating').value = val;
+      $('revRatingText').textContent = `${val} / 5 ${val === 1 ? 'estrella' : 'estrellas'}`;
+      [...$('revStarPicker').querySelectorAll('.star-pick-btn')].forEach((btn, i) => {
+        btn.classList.toggle('active', i < val);
+      });
+    }
+
+    async function submitPublicReview(e) {
+      e.preventDefault();
+      if (!sb) { alert('No se pudo conectar con la base de datos.'); return; }
+      const btn = $('revSubmitBtn');
+      btn.disabled = true; btn.textContent = 'Publicando...';
+      const payload = {
+        id: uid('rev'),
+        author_name: $('revAuthor').value.trim(),
+        pet_name: $('revPet').value.trim(),
+        rating: Math.min(5, Math.max(1, Number($('revRating').value) || 5)),
+        comment: $('revComment').value.trim(),
+        approved: true
+      };
+      const { data, error } = await sb.from('reviews').insert(payload).select().maybeSingle();
+      btn.disabled = false; btn.textContent = 'Publicar reseña';
+      if (error) {
+        alert('No se pudo publicar la reseña: ' + error.message);
+        return;
+      }
+      const added = reviewFromRow(data || { ...payload, created_at: new Date().toISOString() });
+      upsertLocal(appState.reviews, added);
+      renderPublicReviews();
+      $('publicReviewForm').reset();
+      setReviewRating(5);
+      const msg = $('revSuccessMsg');
+      msg.textContent = '✅ ¡Muchas gracias! Tu reseña ya quedó publicada.';
+      msg.classList.remove('hidden');
+      setTimeout(() => msg.classList.add('hidden'), 5000);
+    }
+
     function initPublicSite() {
       renderPublicGallery();
+      renderPublicReviews();
+      renderPublicSocialLinks();
 
       $('faqList').innerHTML = FAQ_DATA.map((item, idx) => `
         <div class="faq-item ${idx===0?'open':''}">
@@ -639,9 +785,10 @@
     async function loadPublicDataFromSupabase() {
       if (!sb) return;
       try {
-        const [resSet, resGal] = await Promise.all([
+        const [resSet, resGal, resRev] = await Promise.all([
           sb.from('app_settings').select('*').eq('id', 'main').maybeSingle(),
-          sb.from('gallery_photos').select('*').order('created_at', { ascending: false })
+          sb.from('gallery_photos').select('*').order('created_at', { ascending: false }),
+          sb.from('reviews').select('*').eq('approved', true).order('created_at', { ascending: false })
         ]);
         if (!resSet.error && resSet.data) {
           appState.settings = settingsFromRow(resSet.data);
@@ -650,10 +797,15 @@
         if (!resGal.error && Array.isArray(resGal.data)) {
           appState.gallery = resGal.data.map(galleryFromRow);
         }
+        if (!resRev.error && Array.isArray(resRev.data)) {
+          appState.reviews = resRev.data.map(reviewFromRow);
+        }
         updateBranding();
         updatePublicCalculator();
         syncPublicFormDates();
         renderPublicGallery();
+        renderPublicReviews();
+        renderPublicSocialLinks();
       } catch (e) {}
     }
 
@@ -766,19 +918,20 @@
 
     function showAdminLogin() { $('publicSite').classList.add('hidden'); $('loginView').classList.remove('hidden'); window.scrollTo({ top:0 }); }
     function hideAdminLogin() { $('loginView').classList.add('hidden'); $('publicSite').classList.remove('hidden'); }
-    function previewPublicSite() { $('appShell').classList.add('hidden'); $('publicSite').classList.remove('hidden'); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); window.scrollTo({ top:0 }); }
+    function previewPublicSite() { $('appShell').classList.add('hidden'); $('publicSite').classList.remove('hidden'); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); renderPublicReviews(); renderPublicSocialLinks(); window.scrollTo({ top:0 }); }
 
     /* ============================================================
        SUPABASE MAPPERS, LOAD & REALTIME SYNC
     ============================================================ */
     let appState = {
-      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true },
-      clients:[], dogs:[], bookings:[], gallery:[]
+      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true, instagramUrl:'', googleUrl:'' },
+      clients:[], dogs:[], bookings:[], gallery:[], reviews:[]
     };
 
-    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true });
-    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), updated_at:new Date().toISOString() });
+    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'' });
+    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', updated_at:new Date().toISOString() });
     const galleryFromRow = (r) => ({ id:r.id, url:r.image_data, caption:r.caption||'Momentos en Mi mejor amigo', createdAt:r.created_at });
+    const reviewFromRow = (r) => ({ id:r.id, authorName:r.author_name, petName:r.pet_name||'', rating:Number(r.rating||5), comment:r.comment, approved:r.approved!==false, createdAt:r.created_at });
     const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
     const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
     const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
@@ -787,12 +940,13 @@
     const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
 
     async function loadAllFromSupabase() {
-      const [resSet, resCli, resDog, resBook, resGal] = await Promise.all([
+      const [resSet, resCli, resDog, resBook, resGal, resRev] = await Promise.all([
         sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
         sb.from('clients').select('*').order('name'),
         sb.from('dogs').select('*').order('name'),
         sb.from('bookings').select('*').order('check_in_date', { ascending:false }),
-        sb.from('gallery_photos').select('*').order('created_at', { ascending:false })
+        sb.from('gallery_photos').select('*').order('created_at', { ascending:false }),
+        sb.from('reviews').select('*').order('created_at', { ascending:false })
       ]);
       const err = resSet.error || resCli.error || resDog.error || resBook.error;
       if (err) { alert('Error conectando con Supabase: ' + err.message); return; }
@@ -801,7 +955,8 @@
       appState.dogs = (resDog.data || []).map(dogFromRow);
       appState.bookings = (resBook.data || []).map(bookingFromRow);
       if (!resGal.error && Array.isArray(resGal.data)) appState.gallery = resGal.data.map(galleryFromRow);
-      updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery();
+      if (!resRev.error && Array.isArray(resRev.data)) appState.reviews = resRev.data.map(reviewFromRow);
+      updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); renderPublicReviews(); renderPublicSocialLinks();
     }
 
     function setRealtimeStatus(connected) {
@@ -816,12 +971,18 @@
       if (realtimeChannel) sb.removeChannel(realtimeChannel);
       realtimeChannel = sb.channel('mma-realtime-sync')
         .on('postgres_changes', { event:'*', schema:'public', table:'app_settings' }, (p) => {
-          if (p.new) { appState.settings = settingsFromRow(p.new); publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates(); if (currentView === 'configuracion') renderCurrentView(); }
+          if (p.new) { appState.settings = settingsFromRow(p.new); publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicSocialLinks(); if (currentView === 'configuracion') renderCurrentView(); }
         })
         .on('postgres_changes', { event:'*', schema:'public', table:'gallery_photos' }, (p) => {
           if (p.eventType === 'DELETE') appState.gallery = appState.gallery.filter(g => g.id !== p.old.id);
           else if (p.new) upsertLocal(appState.gallery, galleryFromRow(p.new));
           renderPublicGallery();
+          if (currentView === 'configuracion') renderCurrentView();
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'reviews' }, (p) => {
+          if (p.eventType === 'DELETE') appState.reviews = appState.reviews.filter(r => r.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.reviews, reviewFromRow(p.new));
+          renderPublicReviews();
           if (currentView === 'configuracion') renderCurrentView();
         })
         .on('postgres_changes', { event:'*', schema:'public', table:'clients' }, (p) => {
@@ -1092,8 +1253,8 @@
       return `
         <div class="grid-2">
           <div class="card">
-            <div class="card-header"><div class="card-title">⚙️ Tarifas y regla de 24 hs (conectadas a la calculadora)</div></div>
-            <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Los cambios que hagas aquí se reflejarán automáticamente en la calculadora pública y en las reservas.</p>
+            <div class="card-header"><div class="card-title">⚙️ Tarifas, redes sociales y regla 24 hs</div></div>
+            <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Los cambios guardados aquí se reflejan en la calculadora y en el sitio público.</p>
 
             <div class="toggle-card" style="margin-bottom:14px;">
               <div style="flex:1;min-width:200px;">
@@ -1110,11 +1271,13 @@
             <form onsubmit="saveSettingsForm(event)" class="list-stack">
               <div class="form-group"><label>Nombre de la guardería</label><input id="setKennelName" class="input" required value="${escapeHtml(appState.settings.kennelName)}" /></div>
               <div class="form-grid">
-                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
-                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
+                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
+                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
                 <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
+                <div class="form-group full"><label>📸 Link de Instagram (se mostrará en la web pública)</label><input id="setInstagramUrl" class="input" type="text" value="${escapeHtml(appState.settings.instagramUrl||'')}" placeholder="https://www.instagram.com/tu_guarderia/" /></div>
+                <div class="form-group full"><label>📍 Link de Google (Maps / Reseñas / Perfil)</label><input id="setGoogleUrl" class="input" type="text" value="${escapeHtml(appState.settings.googleUrl||'')}" placeholder="https://g.page/r/..." /></div>
               </div>
-              <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar tarifas en Supabase</button>
+              <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar configuración en Supabase</button>
             </form>
             <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
             <form onsubmit="changeOwnPassword(event)" class="list-stack">
@@ -1126,24 +1289,28 @@
           <div style="display:flex;flex-direction:column;gap:16px;">
             <div class="card">
               <div class="card-header"><div class="card-title">📸 Galería de fotos (Página web pública)</div></div>
-              <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Sube fotos de los perros en la guardería para mostrarlas automáticamente en la sección <strong>Galería de Fotos</strong> de la página pública.</p>
-              <div class="form-group" style="margin-bottom:10px;">
-                <label for="galCaptionInput">Descripción / Nombre del perro (opcional)</label>
-                <input id="galCaptionInput" class="input" type="text" placeholder="Ej. Toby jugando en el jardín" />
-              </div>
-              <label class="btn btn-primary" style="cursor:pointer;">
-                📷 Subir foto(s) a la galería
-                <input id="galFileInput" type="file" accept="image/*" multiple class="hidden" onchange="uploadGalleryPhotos(event)" />
-              </label>
-
+              <p class="muted" style="margin-bottom:12px;font-size:.82rem;">Sube fotos de los perros en la guardería para mostrarlas en la sección <strong>Galería de Fotos</strong>.</p>
+              <div class="form-group" style="margin-bottom:10px;"><label for="galCaptionInput">Descripción / Nombre del perro (opcional)</label><input id="galCaptionInput" class="input" type="text" placeholder="Ej. Toby jugando en el jardín" /></div>
+              <label class="btn btn-primary" style="cursor:pointer;">📷 Subir foto(s) a la galería<input id="galFileInput" type="file" accept="image/*" multiple class="hidden" onchange="uploadGalleryPhotos(event)" /></label>
               ${appState.gallery.length === 0
-                ? `<div class="muted" style="margin-top:12px;font-size:.82rem;">Aún no subiste fotos propias (se muestran fotos ilustrativas en la web hasta que subas la primera).</div>`
-                : `<div class="admin-gal-grid">${appState.gallery.map(g => `
-                    <div class="admin-gal-card">
-                      <img src="${g.url}" alt="${escapeHtml(g.caption)}" />
-                      <div class="admin-gal-foot">
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(g.caption)}">${escapeHtml(g.caption)}</span>
-                        <button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px;" onclick="deleteGalleryPhoto('${g.id}')" title="Quitar foto">✕</button>
+                ? `<div class="muted" style="margin-top:12px;font-size:.82rem;">Aún no subiste fotos propias (se muestran fotos ilustrativas hasta que subas la primera).</div>`
+                : `<div class="admin-gal-grid">${appState.gallery.map(g => `<div class="admin-gal-card"><img src="${g.url}" alt="${escapeHtml(g.caption)}" /><div class="admin-gal-foot"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(g.caption)}">${escapeHtml(g.caption)}</span><button type="button" class="btn btn-danger btn-sm" style="padding:2px 6px;" onclick="deleteGalleryPhoto('${g.id}')" title="Quitar">✕</button></div></div>`).join('')}</div>`
+              }
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">⭐ Reseñas de clientes (${appState.reviews.length})</div></div>
+              ${appState.reviews.length === 0
+                ? `<div class="muted" style="font-size:.84rem;">Los clientes pueden dejar sus reseñas desde la sección Testimonios de la web pública.</div>`
+                : `<div class="list-stack" style="max-height:260px;overflow-y:auto;">${appState.reviews.map(r => `
+                    <div class="list-row" style="padding:9px 11px;">
+                      <div style="flex:1;min-width:160px;">
+                        <strong>${escapeHtml(r.authorName)}</strong> ${r.petName ? `<span class="muted">(${escapeHtml(r.petName)})</span>` : ''} · <span style="color:#E89B2D;">${'★'.repeat(r.rating)}</span>
+                        <div class="muted" style="font-size:.8rem;">"${escapeHtml(r.comment)}"</div>
+                      </div>
+                      <div style="display:flex;gap:5px;">
+                        <button class="btn btn-secondary btn-sm" onclick="toggleReviewApproval('${r.id}', ${!r.approved})">${r.approved ? 'Ocultar' : 'Mostrar'}</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteReview('${r.id}')">✕</button>
                       </div>
                     </div>
                   `).join('')}</div>`
@@ -1152,18 +1319,33 @@
 
             <div class="card">
               <div class="card-header"><div class="card-title">💾 Copias de seguridad (Supabase)</div></div>
-              <p class="muted" style="margin-bottom:14px;">Todos los datos viven únicamente en Supabase sin base local. Exporta o restaura copias JSON cuando lo necesites.</p>
               <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
                 <button class="btn btn-sage" onclick="exportBackup()">⬇ Descargar respaldo (.json)</button>
                 <label class="btn btn-secondary" style="cursor:pointer;">⬆ Importar respaldo (.json) hacia Supabase<input type="file" accept=".json,application/json" class="hidden" onchange="importBackup(event)" /></label>
                 <button class="btn btn-secondary" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button>
-                <hr style="width:100%;border:none;border-top:1px solid var(--border);margin:6px 0;" />
+                <hr style="width:100%;border:none;border-top:1px solid var(--border);margin:4px 0;" />
                 <button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑 Borrar todos los registros de Supabase</button>
               </div>
             </div>
           </div>
         </div>
       `;
+    }
+
+    async function toggleReviewApproval(id, nextState) {
+      const { error } = await sb.from('reviews').update({ approved: nextState }).eq('id', id);
+      if (error) { alert('Error: ' + error.message); return; }
+      const r = appState.reviews.find(x => x.id === id);
+      if (r) r.approved = nextState;
+      renderPublicReviews(); renderCurrentView(); toast(nextState ? 'Reseña visible' : 'Reseña ocultada');
+    }
+
+    async function deleteReview(id) {
+      if (!confirm('¿Eliminar esta reseña permanentemente?')) return;
+      const { error } = await sb.from('reviews').delete().eq('id', id);
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.reviews = appState.reviews.filter(x => x.id !== id);
+      renderPublicReviews(); renderCurrentView(); toast('Reseña eliminada');
     }
 
     function compressImageToDataUrl(file, maxDim = 900, quality = 0.78) {
@@ -1179,42 +1361,30 @@
             c.getContext('2d').drawImage(img, 0, 0, w, h);
             resolve(c.toDataURL('image/jpeg', quality));
           };
-          img.onerror = reject;
-          img.src = ev.target.result;
+          img.onerror = reject; img.src = ev.target.result;
         };
-        r.onerror = reject;
-        r.readAsDataURL(file);
+        r.onerror = reject; r.readAsDataURL(file);
       });
     }
 
     async function uploadGalleryPhotos(e) {
-      const files = [...(e.target.files || [])];
-      if (!files.length) return;
+      const files = [...(e.target.files || [])]; if (!files.length) return;
       const customCaption = $('galCaptionInput')?.value.trim() || '';
       toast(`Optimizando y subiendo ${files.length} foto(s)...`);
-
       try {
         const rows = [];
         for (const f of files) {
           const dataUrl = await compressImageToDataUrl(f, 900, 0.78);
           const cleanName = f.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
-          rows.push({
-            id: uid('gal'),
-            image_data: dataUrl,
-            caption: customCaption || cleanName || 'Momentos en Mi mejor amigo'
-          });
+          rows.push({ id: uid('gal'), image_data: dataUrl, caption: customCaption || cleanName || 'Momentos en Mi mejor amigo' });
         }
         const { data, error } = await sb.from('gallery_photos').insert(rows).select();
-        if (error) { alert('Error subiendo fotos a Supabase: ' + error.message); return; }
+        if (error) { alert('Error subiendo fotos: ' + error.message); return; }
         (data || rows).forEach(r => appState.gallery.unshift(galleryFromRow(r)));
         if ($('galCaptionInput')) $('galCaptionInput').value = '';
         e.target.value = '';
-        renderPublicGallery();
-        renderCurrentView();
-        toast('Foto(s) agregadas a la galería pública');
-      } catch (err) {
-        alert('Error procesando imagen: ' + (err.message || err));
-      }
+        renderPublicGallery(); renderCurrentView(); toast('Foto(s) agregadas a la galería pública');
+      } catch (err) { alert('Error procesando imagen: ' + (err.message || err)); }
     }
 
     async function deleteGalleryPhoto(photoId) {
@@ -1222,24 +1392,18 @@
       const { error } = await sb.from('gallery_photos').delete().eq('id', photoId);
       if (error) { alert('Error: ' + error.message); return; }
       appState.gallery = appState.gallery.filter(g => g.id !== photoId);
-      renderPublicGallery();
-      renderCurrentView();
-      toast('Foto eliminada de la galería');
+      renderPublicGallery(); renderCurrentView(); toast('Foto eliminada de la galería');
     }
 
     async function toggleExtraDayRule() {
-      const btn = $('toggleExtraDayBtn');
-      if (btn) btn.disabled = true;
+      const btn = $('toggleExtraDayBtn'); if (btn) btn.disabled = true;
       const nextVal = !Boolean(appState.settings.chargeExtraDayAfter24h);
       const updated = { ...appState.settings, chargeExtraDayAfter24h: nextVal };
       const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
       if (btn) btn.disabled = false;
-      if (error) { alert('Error actualizando regla en Supabase: ' + error.message); return; }
-      appState.settings.chargeExtraDayAfter24h = nextVal;
-      publicSettingsLoadedFromDb = true;
-      updatePublicCalculator();
-      syncPublicFormDates();
-      renderCurrentView();
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.chargeExtraDayAfter24h = nextVal; publicSettingsLoadedFromDb = true;
+      updatePublicCalculator(); syncPublicFormDates(); renderCurrentView();
       toast(nextVal ? 'Cobro de día extra (+24 hs) ACTIVADO' : 'Cobro de día extra (+24 hs) DESACTIVADO');
     }
 
@@ -1250,12 +1414,15 @@
         defaultDailyRate: Number($('setDefaultRate').value) || 0,
         defaultPickupCost: Number($('setDefaultPickup').value) || 0,
         defaultDropoffCost: Number($('setDefaultDropoff').value) || 0,
-        chargeExtraDayAfter24h: Boolean(appState.settings.chargeExtraDayAfter24h)
+        chargeExtraDayAfter24h: Boolean(appState.settings.chargeExtraDayAfter24h),
+        instagramUrl: sanitizeExternalUrl($('setInstagramUrl').value),
+        googleUrl: sanitizeExternalUrl($('setGoogleUrl').value)
       };
       const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
       if (error) { alert('Error en Supabase: ' + error.message); return; }
-      appState.settings = updated; publicSettingsLoadedFromDb = true; updateBranding(); updatePublicCalculator(); syncPublicFormDates();
-      toast('Tarifas guardadas y sincronizadas con la calculadora');
+      appState.settings = updated; publicSettingsLoadedFromDb = true;
+      updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicSocialLinks();
+      toast('Configuración y enlaces guardados en Supabase');
     }
 
     async function changeOwnPassword(e) {
@@ -1419,7 +1586,7 @@
               <div class="form-group"><label>Hora de salida</label><input id="bOutTime" class="input" type="time" value="${outTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Días (${appState.settings.chargeExtraDayAfter24h?'regla 24 hs':'por fechas'})</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Estado de reserva</label><select id="bStatus" class="input">${BOOKING_STATUSES.map(st=>`<option value="${st}" ${(b?.status||'Reservado')===st?'selected':''}>${st}</option>`).join('')}</select></div>
-              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="50" value="${rate}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="100" value="${rate}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Descuento (%)</label><div class="discount-pills">${[0,5,10,15,20].map(p=>`<button type="button" class="disc-btn ${activeBookingDiscountMode===p?'active':''}" data-disc="${p}" onclick="selectDiscountPreset(${p})">${p}%</button>`).join('')}<button type="button" class="disc-btn ${activeBookingDiscountMode==='custom'?'active':''}" data-disc="custom" onclick="selectDiscountPreset('custom')">Personalizado</button></div><input id="bCustomDiscount" class="input ${activeBookingDiscountMode==='custom'?'':'hidden'}" style="margin-top:6px;" type="number" min="0" max="100" step="0.5" value="${disc}" oninput="recalcBookingFinancials()"/></div>
             </div>
             <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
