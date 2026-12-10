@@ -457,7 +457,7 @@
 
     <footer class="pub-footer">
       <div class="pub-footer-inner">
-        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · WhatsApp: +598 97 462 055</div></div>
+        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · Costa de Oro · Uruguay ·  WhatsApp: +598 97 462 055</div></div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
           <span id="pubFooterSocials" style="display:inline-flex; gap:8px; flex-wrap:wrap;"></span>
           <a href="https://wa.me/59897462055?text=Hola!%20Quisiera%20hacer%20una%20consulta%20sobre%20la%20guarder%C3%ADa%20canina." target="_blank" rel="noopener" class="btn btn-wa btn-sm">💬 WhatsApp Directo</a>
@@ -1271,9 +1271,9 @@
             <form onsubmit="saveSettingsForm(event)" class="list-stack">
               <div class="form-group"><label>Nombre de la guardería</label><input id="setKennelName" class="input" required value="${escapeHtml(appState.settings.kennelName)}" /></div>
               <div class="form-grid">
-                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
-                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
-                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="100" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
+                <div class="form-group"><label>Valor diario estadía ($)</label><input id="setDefaultRate" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDailyRate||15000)}" /></div>
+                <div class="form-group"><label>Costo traslado de IDA ($)</label><input id="setDefaultPickup" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultPickupCost||5000)}" /></div>
+                <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
                 <div class="form-group full"><label>📸 Link de Instagram (se mostrará en la web pública)</label><input id="setInstagramUrl" class="input" type="text" value="${escapeHtml(appState.settings.instagramUrl||'')}" placeholder="https://www.instagram.com/tu_guarderia/" /></div>
                 <div class="form-group full"><label>📍 Link de Google (Maps / Reseñas / Perfil)</label><input id="setGoogleUrl" class="input" type="text" value="${escapeHtml(appState.settings.googleUrl||'')}" placeholder="https://g.page/r/..." /></div>
               </div>
