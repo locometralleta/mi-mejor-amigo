@@ -1,0 +1,9 @@
+{
+  "name": "TU_NOMBRE_EN_CLOUDFLARE",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS"
+  }
+}
