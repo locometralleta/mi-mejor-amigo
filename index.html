@@ -13,6 +13,8 @@
   <meta property="og:title" content="Mi mejor amigo | Guardería Canina y Hotel para Perros" />
   <meta property="og:description" content="Cuidamos a tu mejor amigo como en casa. Espacios seguros, socialización cuidada, traslados puerta a puerta y reportes diarios." />
 
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
@@ -266,6 +268,13 @@
     .modal-body { padding:18px 20px; overflow-y:auto; }
     .modal-footer { padding:13px 20px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:flex-end; gap:10px; background:var(--bg); }
 
+.route-map { width:100%; height:380px; border-radius:14px; border:1px solid var(--border); z-index:1; }
+    .route-timeline { display:flex; flex-direction:column; gap:10px; }
+    .stop-card { border:1px solid var(--border); border-radius:13px; padding:13px; background:var(--surface); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; }
+    .stop-card.done { background:#F5FAF7; border-color:#B7DFC7; }
+    .stop-num { width:30px; height:30px; border-radius:50%; background:var(--primary); color:#fff; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .stop-card.done .stop-num { background:var(--sage); }
+    
     .toast-container { position:fixed; bottom:20px; right:20px; z-index:90; display:flex; flex-direction:column; gap:8px; }
     .toast { background:var(--text); color:#fff; padding:10px 15px; border-radius:10px; font-size:.86rem; font-weight:500; box-shadow:var(--shadow-md); animation:fadeUp .2s ease; }
     @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
@@ -566,6 +575,7 @@
       { id: 'guarderia', label: 'Perros en guardería', short: 'Guardería', icon: '🐕', subtitle: 'Control diario de ingresos y egresos reales' },
       { id: 'directorio', label: 'Clientes y perros', short: 'Clientes', icon: '📇', subtitle: 'Propietarios, múltiples mascotas y fichas' },
       { id: 'traslados', label: 'Traslados', short: 'Traslados', icon: '🚐', subtitle: 'Agenda diaria de recogidas y entregas' },
+      { id: 'recorridos', label: 'Recorridos diarios', short: 'Recorridos', icon: '🗺️', subtitle: 'Planificación, mapa y optimización de rutas' },
       { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
       { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
       { id: 'historial', label: 'Historial', short: 'Historial', icon: '📚', subtitle: 'Registro permanente de estadías' },
@@ -924,30 +934,38 @@
        SUPABASE MAPPERS, LOAD & REALTIME SYNC
     ============================================================ */
     let appState = {
-      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true, instagramUrl:'', googleUrl:'' },
-      clients:[], dogs:[], bookings:[], gallery:[], reviews:[]
+      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true, instagramUrl:'', googleUrl:'', kennelAddress:'', kennelLat:null, kennelLng:null, autoPlanNextDay:false },
+      clients:[], dogs:[], bookings:[], gallery:[], reviews:[], vehicles:[], dailyRoutes:[]
     };
 
-    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'' });
-    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', updated_at:new Date().toISOString() });
+   const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'', kennelAddress:r?.kennel_address||'', kennelLat:r?.kennel_lat??null, kennelLng:r?.kennel_lng??null, autoPlanNextDay:Boolean(r?.auto_plan_next_day) });
+    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', kennel_address:s.kennelAddress||'', kennel_lat:s.kennelLat??null, kennel_lng:s.kennelLng??null, auto_plan_next_day:Boolean(s.autoPlanNextDay), updated_at:new Date().toISOString() });
+
+    
+    
     const galleryFromRow = (r) => ({ id:r.id, url:r.image_data, caption:r.caption||'Momentos en Mi mejor amigo', createdAt:r.created_at });
     const reviewFromRow = (r) => ({ id:r.id, authorName:r.author_name, petName:r.pet_name||'', rating:Number(r.rating||5), comment:r.comment, approved:r.approved!==false, createdAt:r.created_at });
-    const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
-    const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
+   
+    const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', lat:r.lat??null, lng:r.lng??null, geocodeLabel:r.geocode_label||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
+    const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', lat:c.lat??null, lng:c.lng??null, geocode_label:c.geocodeLabel||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
+
+    
     const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
     const dogToRow = (d) => ({ id:d.id, client_id:d.clientId, name:d.name, photo:d.photo||'', breed:d.breed||'', dob:d.dob||'', age_text:d.ageText||'', sex:d.sex||'Macho', vet_info:d.vetInfo||'', notes:d.notes||'' });
     const bookingFromRow = (r) => ({ id:r.id, clientId:r.client_id, dogIds:Array.isArray(r.dog_ids)?r.dog_ids:[], checkInDate:r.check_in_date, checkInTime:r.check_in_time||'09:00', checkOutDate:r.check_out_date, checkOutTime:r.check_out_time||'09:00', days:Number(r.days||1), dailyRate:Number(r.daily_rate||0), stayTotal:Number(r.stay_total||0), transferTotal:Number(r.transfer_total||0), grossSubtotal:Number(r.gross_subtotal||0), discountPercent:Number(r.discount_percent||0), discountAmount:Number(r.discount_amount||0), finalTotal:Number(r.final_total||0), paymentStatus:r.payment_status||'Pendiente', amountPaid:Number(r.amount_paid||0), paymentDate:r.payment_date||'', paymentMethod:r.payment_method||'Efectivo', balanceDue:Number(r.balance_due||0), notes:r.notes||'', status:r.status||'Reservado', actualCheckIn:r.actual_check_in||'', actualCheckOut:r.actual_check_out||'', transfer:r.transfer||{} });
     const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
 
     async function loadAllFromSupabase() {
-      const [resSet, resCli, resDog, resBook, resGal, resRev] = await Promise.all([
+     const [resSet, resCli, resDog, resBook, resGal, resRev, resVeh, resRoutes] = await Promise.all([
         sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
         sb.from('clients').select('*').order('name'),
         sb.from('dogs').select('*').order('name'),
         sb.from('bookings').select('*').order('check_in_date', { ascending:false }),
         sb.from('gallery_photos').select('*').order('created_at', { ascending:false }),
-        sb.from('reviews').select('*').order('created_at', { ascending:false })
-      ]);
+        sb.from('reviews').select('*').order('created_at', { ascending:false }),
+        sb.from('route_vehicles').select('*').order('name'),
+        sb.from('daily_routes').select('*').order('route_date', { ascending:false })
+      ])
       const err = resSet.error || resCli.error || resDog.error || resBook.error;
       if (err) { alert('Error conectando con Supabase: ' + err.message); return; }
       if (resSet.data) { appState.settings = settingsFromRow(resSet.data); publicSettingsLoadedFromDb = true; }
@@ -956,6 +974,8 @@
       appState.bookings = (resBook.data || []).map(bookingFromRow);
       if (!resGal.error && Array.isArray(resGal.data)) appState.gallery = resGal.data.map(galleryFromRow);
       if (!resRev.error && Array.isArray(resRev.data)) appState.reviews = resRev.data.map(reviewFromRow);
+      if (!resVeh.error && Array.isArray(resVeh.data)) appState.vehicles = resVeh.data;
+      if (!resRoutes.error && Array.isArray(resRoutes.data)) appState.dailyRoutes = resRoutes.data;
       updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); renderPublicReviews(); renderPublicSocialLinks();
     }
 
@@ -994,6 +1014,11 @@
           if (p.eventType === 'DELETE') appState.dogs = appState.dogs.filter(d => d.id !== p.old.id);
           else if (p.new) upsertLocal(appState.dogs, dogFromRow(p.new));
           safeRefreshAdminView();
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'daily_routes' }, (p) => {
+          if (p.eventType === 'DELETE') appState.dailyRoutes = appState.dailyRoutes.filter(r => r.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.dailyRoutes, p.new);
+          if (currentView === 'recorridos') safeRefreshAdminView();
         })
         .on('postgres_changes', { event:'*', schema:'public', table:'bookings' }, (p) => {
           if (p.eventType === 'DELETE') appState.bookings = appState.bookings.filter(b => b.id !== p.old.id);
@@ -1049,6 +1074,7 @@
       else if (currentView==='guarderia') c.innerHTML = renderGuarderiaView();
       else if (currentView==='directorio') c.innerHTML = renderDirectoryView();
       else if (currentView==='traslados') c.innerHTML = renderTransfersView();
+        else if (currentView==='recorridos') { c.innerHTML = renderRoutesView(); setTimeout(initRouteLeafletMap, 40); }
       else if (currentView==='facturacion') c.innerHTML = renderBillingView();
       else if (currentView==='reportes') c.innerHTML = renderReportsView();
       else if (currentView==='historial') c.innerHTML = renderHistoryView();
@@ -1175,7 +1201,434 @@
       if (dogs.length === 0) return `<div class="empty-state">No se encontraron perros con ese criterio.</div>`;
       return `<div class="grid-3">${dogs.map(dog=>{const cli=getClient(dog.clientId),cnt=getDogsByClient(dog.clientId).length;return `<div class="card" style="display:flex;flex-direction:column;gap:10px;"><div style="display:flex;gap:11px;align-items:center;">${renderAvatar(dog)}<div><strong style="font-size:1.03rem;">${escapeHtml(dog.name)}</strong><div class="muted">${escapeHtml(dog.breed||'Raza s/d')} · ${escapeHtml(dog.sex||'')}</div><div class="muted" style="font-size:.78rem;">${dog.ageText?escapeHtml(dog.ageText):calcAgeLabel(dog.dob)}</div></div></div><div style="font-size:.85rem;border-top:1px solid var(--border);padding-top:8px;"><div><strong>Propietario:</strong> ${escapeHtml(cli?.name||'—')} <span class="badge badge-reservado">${cnt} ${cnt===1?'perro':'perros'}</span></div><div><strong>Tel:</strong> <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'—')}</a></div></div><div style="display:flex;gap:8px;margin-top:auto;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="openDogProfile('${dog.id}')">Ver ficha</button><button class="btn btn-secondary btn-sm" onclick="openDogModal('${dog.id}')">Editar</button></div></div>`;}).join('')}</div>`;
     }
+/* ============================================================
+       MÓDULO: RECORRIDOS DIARIOS (VROOM + LEAFLET + GOOGLE MAPS)
+    ============================================================ */
+    let routeDateFilter = todayStr();
+    let routeModeFilter = 'combined'; // 'combined' | 'pickup' | 'dropoff'
+    let routeTabFilter = 'plan'; // 'plan' | 'vehicles' | 'stats'
+    let leafletMap = null, leafletLayerGroup = null;
+    const STOP_STATUSES = ['Pendiente', 'En camino', 'Completado', 'No realizado', 'Cancelado'];
 
+    async function callRoutesApi(payload) {
+      const { data: { session } } = await sb.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
+      const res = await fetch('/.netlify/functions/routes-api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function geocodeInputAddress(addrId, latId, lngId, lblId) {
+      const q = $(addrId)?.value.trim();
+      if (!q) { alert('Escribe primero la dirección.'); return; }
+      toast('Buscando coordenadas...');
+      try {
+        const res = await callRoutesApi({ action:'geocode', query:q, focusLat:appState.settings.kennelLat, focusLng:appState.settings.kennelLng });
+        if (!res.ok) { alert(res.message); return; }
+        if (!res.candidates?.length) { alert('No se encontraron resultados para esa dirección. Prueba agregar localidad/ciudad.'); return; }
+        const best = res.candidates[0];
+        $(latId).value = best.lat.toFixed(6);
+        $(lngId).value = best.lng.toFixed(6);
+        if (lblId && $(lblId)) $(lblId).value = best.label;
+        toast('Ubicación encontrada: ' + best.label);
+      } catch (e) {
+        alert('No se pudo conectar con /.netlify/functions/routes-api (disponible al publicar en Netlify con HEIGIT_API_KEY).');
+      }
+    }
+
+    function extractStopsFromBookings(dateStr, mode = 'combined') {
+      const list = [];
+      appState.bookings.forEach(b => {
+        if (b.status === 'Cancelado') return;
+        const cli = getClient(b.clientId);
+        const t = b.transfer || {};
+        const dogNames = getBookingDogNames(b);
+        const dogsCount = (b.dogIds || []).length || 1;
+
+        if ((mode === 'combined' || mode === 'pickup') && t.needsPickup && b.checkInDate === dateStr) {
+          list.push({
+            id: `${b.id}_pickup`, bookingId: b.id, type: 'pickup',
+            dogNames, dogsCount, clientId: b.clientId, clientName: cli?.name || 'Cliente', phone: cli?.phone || '',
+            address: t.pickupAddress || cli?.address || '', lat: cli?.lat ?? null, lng: cli?.lng ?? null,
+            windowMin: t.pickupWindowMin || t.pickupTime || '08:00', windowMax: t.pickupWindowMax || '09:00',
+            preferredTime: t.pickupTime || '08:30', serviceMin: Number(t.pickupServiceMin) || 10,
+            notes: t.pickupNotes || b.notes || '', eta: '', actualTime: t.pickupActualTime || '',
+            status: mapLegacyTransferToStop(t.pickupStatus)
+          });
+        }
+        if ((mode === 'combined' || mode === 'dropoff') && t.needsDropoff && b.checkOutDate === dateStr) {
+          list.push({
+            id: `${b.id}_dropoff`, bookingId: b.id, type: 'dropoff',
+            dogNames, dogsCount, clientId: b.clientId, clientName: cli?.name || 'Cliente', phone: cli?.phone || '',
+            address: t.dropoffAddress || cli?.address || '', lat: cli?.lat ?? null, lng: cli?.lng ?? null,
+            windowMin: t.dropoffWindowMin || t.dropoffTime || '17:30', windowMax: t.dropoffWindowMax || '19:00',
+            preferredTime: t.dropoffTime || '18:00', serviceMin: Number(t.dropoffServiceMin) || 10,
+            notes: t.dropoffNotes || b.notes || '', eta: '', actualTime: t.dropoffActualTime || '',
+            status: mapLegacyTransferToStop(t.dropoffStatus)
+          });
+        }
+      });
+      return list.sort((a, b) => (a.preferredTime || '').localeCompare(b.preferredTime || ''));
+    }
+
+    function mapLegacyTransferToStop(st) {
+      if (st === 'Realizado') return 'Completado';
+      if (st === 'En camino') return 'En camino';
+      return 'Pendiente';
+    }
+    function mapStopToLegacyTransfer(st) {
+      if (st === 'Completado') return 'Realizado';
+      if (st === 'En camino') return 'En camino';
+      return 'Pendiente';
+    }
+
+    function getRouteRecord(dateStr, mode) {
+      return appState.dailyRoutes.find(r => r.route_date === dateStr && r.route_mode === mode) || null;
+    }
+
+    function getActiveVehicle() {
+      return appState.vehicles.find(v => v.active) || appState.vehicles[0] || { id:'veh_1', name:'Vehículo Principal', capacity:4, avail_start:'07:30', avail_end:'20:00', cost_per_km:0 };
+    }
+
+    function renderRoutesView() {
+      const veh = getActiveVehicle();
+      const saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const rawStops = extractStopsFromBookings(routeDateFilter, routeModeFilter);
+      const stops = saved?.stops?.length ? mergeSavedWithLiveStops(saved.stops, rawStops) : rawStops;
+
+      const pickupsCount = stops.filter(s => s.type === 'pickup' && s.status !== 'Cancelado').reduce((a,s) => a + s.dogsCount, 0);
+      const dropoffsCount = stops.filter(s => s.type === 'dropoff' && s.status !== 'Cancelado').reduce((a,s) => a + s.dogsCount, 0);
+      const missingCoords = stops.filter(s => !s.lat || !s.lng);
+      const estKm = saved?.is_real_calculation ? `${saved.estimated_km} km` : 'Sin calcular';
+      const estMin = saved?.is_real_calculation ? `${saved.estimated_min} min` : 'Sin calcular';
+      const estCost = saved?.is_real_calculation ? money(saved.estimated_km * (veh.cost_per_km || 0)) : '—';
+
+      return `
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div class="seg-control">
+              <button class="seg-btn ${routeTabFilter==='plan'?'active':''}" onclick="routeTabFilter='plan';renderCurrentView();">🗺️ Recorrido del día</button>
+              <button class="seg-btn ${routeTabFilter==='vehicles'?'active':''}" onclick="routeTabFilter='vehicles';renderCurrentView();">🚐 Vehículos y Base</button>
+              <button class="seg-btn ${routeTabFilter==='stats'?'active':''}" onclick="routeTabFilter='stats';renderCurrentView();">📊 Costos y Estadísticas</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" onclick="routeDateFilter=addDays(routeDateFilter,-1);renderCurrentView();">◀</button>
+              <input type="date" class="input" style="width:auto;" value="${routeDateFilter}" onchange="routeDateFilter=this.value;renderCurrentView();" />
+              <button class="btn btn-secondary btn-sm" onclick="routeDateFilter=todayStr();renderCurrentView();">Hoy</button>
+              <button class="btn btn-secondary btn-sm" onclick="routeDateFilter=addDays(routeDateFilter,1);renderCurrentView();">▶</button>
+            </div>
+          </div>
+        </div>
+
+        ${routeTabFilter === 'vehicles' ? renderVehiclesSettingsTab(veh) : (routeTabFilter === 'stats' ? renderRouteStatsTab(veh) : `
+          <div class="stats-grid">
+            <div class="stat-card"><div><div class="stat-label">Perros a recoger</div><div class="stat-value" style="color:var(--blue);">${pickupsCount}</div></div><div class="stat-icon" style="background:var(--blue-soft);color:var(--blue);">📥</div></div>
+            <div class="stat-card"><div><div class="stat-label">Perros a entregar</div><div class="stat-value" style="color:var(--purple);">${dropoffsCount}</div></div><div class="stat-icon" style="background:var(--purple-soft);color:var(--purple);">📤</div></div>
+            <div class="stat-card"><div><div class="stat-label">Paradas totales</div><div class="stat-value">${stops.length}</div><div class="stat-sub">Capacidad veh.: ${veh.capacity} perros</div></div><div class="stat-icon" style="background:var(--primary-soft);color:var(--primary);">📍</div></div>
+            <div class="stat-card"><div><div class="stat-label">Km estimados (reales)</div><div class="stat-value" style="color:var(--sage);">${estKm}</div><div class="stat-sub">Costo est.: ${estCost}</div></div><div class="stat-icon" style="background:var(--sage-soft);color:var(--sage);">🛣️</div></div>
+            <div class="stat-card"><div><div class="stat-label">Tiempo estimado</div><div class="stat-value">${estMin}</div><div class="stat-sub">${saved?.status==='aprobado'?'✓ Plan aprobado':'Borrador'}</div></div><div class="stat-icon" style="background:var(--amber-soft);color:var(--amber);">⏱️</div></div>
+          </div>
+
+          ${(!veh.start_lat || !veh.start_lng) ? `<div class="card" style="margin-bottom:14px;background:var(--amber-soft);border-color:var(--amber);"><strong>⚠️ Falta configurar la ubicación de la guardería/vehículo:</strong> Ve a la pestaña <strong>🚐 Vehículos y Base</strong> y ubica la dirección de salida/llegada para poder optimizar recorridos reales.</div>` : ''}
+          ${missingCoords.length > 0 ? `<div class="card" style="margin-bottom:14px;background:var(--danger-soft);border-color:var(--danger);"><strong>📍 ${missingCoords.length} cliente(s) sin coordenadas en mapa:</strong> ${missingCoords.map(s=>`<button class="btn btn-secondary btn-sm" style="margin:3px;" onclick="openClientModal('${s.clientId}')">Ubicar a ${escapeHtml(s.clientName)}</button>`).join('')}</div>` : ''}
+          ${(saved?.unassigned?.length) ? `<div class="card" style="margin-bottom:14px;background:var(--danger-soft);border-color:var(--danger);"><strong>⚠️ Conflictos horarios o de capacidad:</strong> No pudieron incluirse cumpliendo su ventana: ${saved.unassigned.map(u=>`${escapeHtml(u.dogNames)} (${escapeHtml(u.clientName)} · ${escapeHtml(u.window)})`).join(', ')}</div>` : ''}
+
+          <div class="card" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div class="seg-control">
+                <button class="seg-btn ${routeModeFilter==='combined'?'active':''}" onclick="routeModeFilter='combined';renderCurrentView();">Combinado</button>
+                <button class="seg-btn ${routeModeFilter==='pickup'?'active':''}" onclick="routeModeFilter='pickup';renderCurrentView();">Solo recogidas</button>
+                <button class="seg-btn ${routeModeFilter==='dropoff'?'active':''}" onclick="routeModeFilter='dropoff';renderCurrentView();">Solo entregas</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="runRouteOptimization(false)">⚡ Optimizar recorrido</button>
+                <button class="btn btn-secondary btn-sm" onclick="runRouteOptimization(true)">🔄 Recalcular recorrido</button>
+                <button class="btn btn-secondary btn-sm" onclick="planNextDayRoute()">📆 Planificar mañana</button>
+                ${saved && saved.status!=='aprobado' ? `<button class="btn btn-sage btn-sm" onclick="approveDailyRoute('${saved.id}')">✓ Aprobar plan</button>` : ''}
+              </div>
+            </div>
+            <div id="routeLeafletMap" class="route-map"></div>
+            <div id="gmapsButtonsRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+              ${renderGoogleMapsButtons(stops, veh)}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">📋 RECORRIDO DEL DÍA (${formatDisplayDate(routeDateFilter)})</div>
+              <button class="btn btn-secondary btn-sm" onclick="recalcManualOrder()">⏱️ Calcular tiempos del orden manual</button>
+            </div>
+            ${stops.length === 0 ? `<div class="empty-state">No hay traslados programados en las reservas para esta fecha.</div>` : `
+              <div class="route-timeline">
+                <div class="stop-card" style="background:var(--surface-soft);">
+                  <div><strong>🏁 ${saved?.stops?.[0]?.departureTime || veh.avail_start || '07:30'} — Salida de la guardería</strong><div class="muted">${escapeHtml(veh.start_address || 'Ubicación base')}</div></div>
+                </div>
+                ${stops.map((st, idx) => `
+                  <div class="stop-card ${st.status==='Completado'?'done':''}">
+                    <div style="display:flex;gap:12px;flex:1;min-width:240px;">
+                      <span class="stop-num">${idx + 1}</span>
+                      <div style="flex:1;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <strong>${st.eta ? st.eta + ' — ' : ''}${st.type==='pickup'?'📥 Recoger a':'📤 Entregar a'} ${escapeHtml(st.dogNames)}</strong>
+                          <span class="badge ${st.type==='pickup'?'badge-camino':'badge-coordinar'}">${st.dogsCount} ${st.dogsCount===1?'perro':'perros'}</span>
+                          <span class="badge ${st.status==='Completado'?'badge-realizado':(st.status==='En camino'?'badge-camino':'badge-pendiente')}">${st.status}</span>
+                        </div>
+                        <div class="muted">👤 ${escapeHtml(st.clientName)} · 📞 <a href="tel:${escapeHtml(st.phone)}">${escapeHtml(st.phone)}</a></div>
+                        <div class="muted">📍 ${escapeHtml(st.address || 'Sin dirección')} · 🕒 Acordado: ${escapeHtml(st.windowMin)}–${escapeHtml(st.windowMax)} (Pref: ${escapeHtml(st.preferredTime)})</div>
+                        ${st.actualTime ? `<div class="muted" style="color:var(--sage);font-weight:700;">✓ Hora real completada: ${escapeHtml(st.actualTime)}</div>` : ''}
+                        ${st.notes ? `<div class="muted">📝 ${escapeHtml(st.notes)}</div>` : ''}
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                      <button class="btn btn-secondary btn-sm" onclick="moveStopManual(${idx},-1)" title="Subir">▲</button>
+                      <button class="btn btn-secondary btn-sm" onclick="moveStopManual(${idx},1)" title="Bajar">▼</button>
+                      <select class="input" style="width:auto;padding:6px 8px;font-size:.82rem;" onchange="updateRouteStopStatus(${idx}, this.value)">
+                        ${STOP_STATUSES.map(s=>`<option value="${s}" ${st.status===s?'selected':''}>${s}</option>`).join('')}
+                      </select>
+                      ${st.status!=='Completado' ? `<button class="btn btn-sage btn-sm" onclick="completeRouteStop(${idx})">✓ Marcar como completado</button>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+                <div class="stop-card" style="background:var(--surface-soft);">
+                  <div><strong>🏡 ${saved?.stops?.[0]?.returnTime || 'Regreso'} — Regreso a la guardería</strong><div class="muted">${escapeHtml(veh.end_address || veh.start_address || 'Ubicación base')}</div></div>
+                  ${saved ? `<div style="display:flex;gap:8px;align-items:center;"><label style="font-size:.8rem;">Km reales:</label><input type="number" step="0.1" class="input" style="width:95px;padding:6px;" value="${saved.actual_km ?? ''}" placeholder="Real" onchange="saveActualRouteKm('${saved.id}', this.value)" /></div>` : ''}
+                </div>
+              </div>
+            `}
+          </div>
+        `)}
+      `;
+    }
+
+    function mergeSavedWithLiveStops(savedStops, liveStops) {
+      const liveMap = new Map(liveStops.map(s => [s.id, s]));
+      const merged = savedStops.filter(s => liveMap.has(s.id)).map(s => ({ ...liveMap.get(s.id), ...s, address: liveMap.get(s.id).address, lat: liveMap.get(s.id).lat, lng: liveMap.get(s.id).lng }));
+      liveStops.forEach(ls => { if (!merged.some(m => m.id === ls.id)) merged.push(ls); });
+      return merged;
+    }
+
+    async function runRouteOptimization(isRecalculate = false) {
+      const veh = getActiveVehicle();
+      const saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const live = extractStopsFromBookings(routeDateFilter, routeModeFilter);
+      const currentStops = saved?.stops?.length ? mergeSavedWithLiveStops(saved.stops, live) : live;
+
+      const completedStops = isRecalculate ? currentStops.filter(s => s.status === 'Completado') : [];
+      const pendingStops = currentStops.filter(s => s.status !== 'Completado' && s.status !== 'Cancelado' && s.status !== 'No realizado');
+
+      if (!pendingStops.length) { alert('No hay paradas pendientes para optimizar.'); return; }
+      const missing = pendingStops.filter(s => !s.lat || !s.lng);
+      if (missing.length) { alert(`Faltan coordenadas en: ${missing.map(m=>m.clientName).join(', ')}. Edita sus fichas y presiona "📍 Ubicar".`); return; }
+      if (!veh.start_lat || !veh.start_lng) { alert('Configura primero la ubicación de salida en "🚐 Vehículos y Base".'); return; }
+
+      let startLat = veh.start_lat, startLng = veh.start_lng, availStart = veh.avail_start;
+      if (isRecalculate && navigator.geolocation && confirm('¿Usar tu ubicación GPS actual como punto de partida para recalcular las paradas pendientes?')) {
+        try {
+          const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 6000 }));
+          startLat = pos.coords.latitude; startLng = pos.coords.longitude;
+          const now = new Date(); availStart = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        } catch (e) { toast('No se pudo obtener GPS, usando ubicación del vehículo.'); }
+      }
+
+      toast('Optimizando recorrido con motor VROOM...');
+      try {
+        const res = await callRoutesApi({
+          action: 'optimize',
+          vehicle: { startLat, startLng, endLat: veh.end_lat || veh.start_lat, endLng: veh.end_lng || veh.start_lng, capacity: veh.capacity, availStart, availEnd: veh.avail_end },
+          stops: pendingStops
+        });
+        if (!res.ok) { alert(res.message); return; }
+
+        const finalStops = [...completedStops, ...res.orderedStops].map((s, i) => i === 0 ? { ...s, departureTime: res.departureTime, returnTime: res.returnTime } : s);
+        await persistDailyRoute({
+          id: saved?.id || `${routeDateFilter}_${routeModeFilter}`,
+          route_date: routeDateFilter, route_mode: routeModeFilter, vehicle_id: veh.id,
+          status: saved?.status || 'borrador', stops: finalStops, unassigned: res.unassigned || [],
+          geometry: res.geometry, estimated_km: res.estimatedKm, estimated_min: res.estimatedMin,
+          estimated_cost: Math.round(res.estimatedKm * (veh.cost_per_km || 0)), is_real_calculation: true
+        });
+        toast(`Recorrido optimizado: ${res.estimatedKm} km · ${res.estimatedMin} min`);
+        renderCurrentView();
+      } catch (e) { alert('Error llamando al servidor de rutas: ' + e.message); }
+    }
+
+    async function moveStopManual(idx, dir) {
+      const saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const live = extractStopsFromBookings(routeDateFilter, routeModeFilter);
+      const stops = [...(saved?.stops?.length ? mergeSavedWithLiveStops(saved.stops, live) : live)];
+      const target = idx + dir;
+      if (target < 0 || target >= stops.length) return;
+      [stops[idx], stops[target]] = [stops[target], stops[idx]];
+      await persistDailyRoute({ id: saved?.id || `${routeDateFilter}_${routeModeFilter}`, route_date: routeDateFilter, route_mode: routeModeFilter, vehicle_id: getActiveVehicle().id, status: 'borrador', stops, unassigned: saved?.unassigned || [], geometry: saved?.geometry || null, estimated_km: saved?.estimated_km || 0, estimated_min: saved?.estimated_min || 0, estimated_cost: saved?.estimated_cost || 0, is_real_calculation: false });
+      renderCurrentView();
+    }
+
+    async function recalcManualOrder() {
+      const veh = getActiveVehicle(), saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const stops = saved?.stops?.length ? saved.stops : extractStopsFromBookings(routeDateFilter, routeModeFilter);
+      if (!stops.length) return;
+      if (stops.some(s => !s.lat || !s.lng)) { alert('Faltan coordenadas en algún cliente.'); return; }
+      toast('Calculando tiempos reales por calle...');
+      try {
+        const res = await callRoutesApi({ action:'directions', vehicle:{ startLat:veh.start_lat, startLng:veh.start_lng, endLat:veh.end_lat||veh.start_lat, endLng:veh.end_lng||veh.start_lng, availStart:veh.avail_start }, stops });
+        if (!res.ok) { alert(res.message); return; }
+        const finalStops = res.orderedStops.map((s, i) => i===0 ? { ...s, departureTime:res.departureTime, returnTime:res.returnTime } : s);
+        await persistDailyRoute({ id: saved?.id || `${routeDateFilter}_${routeModeFilter}`, route_date: routeDateFilter, route_mode: routeModeFilter, vehicle_id: veh.id, status: saved?.status || 'borrador', stops: finalStops, unassigned: res.unassigned || [], geometry: res.geometry, estimated_km: res.estimatedKm, estimated_min: res.estimatedMin, estimated_cost: Math.round(res.estimatedKm * (veh.cost_per_km || 0)), is_real_calculation: true });
+        toast('Tiempos actualizados según orden manual'); renderCurrentView();
+      } catch (e) { alert('Error: ' + e.message); }
+    }
+
+    async function completeRouteStop(idx) {
+      const now = new Date(), actual = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+      await updateRouteStopStatus(idx, 'Completado', actual);
+    }
+
+    async function updateRouteStopStatus(idx, newStatus, actualTime = '') {
+      const saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const stops = [...(saved?.stops?.length ? saved.stops : extractStopsFromBookings(routeDateFilter, routeModeFilter))];
+      if (!stops[idx]) return;
+      stops[idx].status = newStatus;
+      if (actualTime) stops[idx].actualTime = actualTime;
+
+      const b = appState.bookings.find(x => x.id === stops[idx].bookingId);
+      if (b && b.transfer) {
+        const nt = { ...b.transfer };
+        if (stops[idx].type === 'pickup') { nt.pickupStatus = mapStopToLegacyTransfer(newStatus); if (actualTime) nt.pickupActualTime = actualTime; }
+        else { nt.dropoffStatus = mapStopToLegacyTransfer(newStatus); if (actualTime) nt.dropoffActualTime = actualTime; }
+        await sb.from('bookings').update({ transfer: nt }).eq('id', b.id);
+        b.transfer = nt;
+      }
+
+      await persistDailyRoute({ id: saved?.id || `${routeDateFilter}_${routeModeFilter}`, route_date: routeDateFilter, route_mode: routeModeFilter, vehicle_id: getActiveVehicle().id, status: saved?.status || 'en_curso', stops, unassigned: saved?.unassigned || [], geometry: saved?.geometry || null, estimated_km: saved?.estimated_km || 0, estimated_min: saved?.estimated_min || 0, estimated_cost: saved?.estimated_cost || 0, is_real_calculation: Boolean(saved?.is_real_calculation) });
+      toast(`Parada marcada como ${newStatus}`); renderCurrentView();
+    }
+
+    async function saveActualRouteKm(routeId, val) {
+      const km = val !== '' ? Number(val) : null;
+      await sb.from('daily_routes').update({ actual_km: km }).eq('id', routeId);
+      const r = appState.dailyRoutes.find(x => x.id === routeId); if (r) r.actual_km = km;
+      toast('Kilómetros reales guardados');
+    }
+
+    async function approveDailyRoute(routeId) {
+      await sb.from('daily_routes').update({ status:'aprobado' }).eq('id', routeId);
+      const r = appState.dailyRoutes.find(x => x.id === routeId); if (r) r.status = 'aprobado';
+      toast('Planificación aprobada'); renderCurrentView();
+    }
+
+    async function planNextDayRoute() {
+      routeDateFilter = addDays(todayStr(), 1);
+      routeModeFilter = 'combined';
+      renderCurrentView();
+      await runRouteOptimization(false);
+    }
+
+    async function persistDailyRoute(row) {
+      row.updated_at = new Date().toISOString();
+      const { error } = await sb.from('daily_routes').upsert(row);
+      if (error) { alert('Error guardando recorrido: ' + error.message); return; }
+      upsertLocal(appState.dailyRoutes, row);
+    }
+
+    function renderGoogleMapsButtons(stops, veh) {
+      const valid = stops.filter(s => s.lat && s.lng && s.status !== 'Cancelado');
+      if (!valid.length || !veh.start_lat) return '';
+      const depot = `${veh.start_lat},${veh.start_lng}`;
+      const chunkSize = 8; // Google Maps admite hasta ~9 waypoints intermedios en móviles
+      const chunks = [];
+      for (let i = 0; i < valid.length; i += chunkSize) chunks.push(valid.slice(i, i + chunkSize));
+      return chunks.map((ch, idx) => {
+        const origin = idx === 0 ? depot : `${chunks[idx-1][chunks[idx-1].length-1].lat},${chunks[idx-1][chunks[idx-1].length-1].lng}`;
+        const dest = idx === chunks.length - 1 ? `${veh.end_lat||veh.start_lat},${veh.end_lng||veh.start_lng}` : `${ch[ch.length-1].lat},${ch[ch.length-1].lng}`;
+        const wps = (idx === chunks.length - 1 ? ch : ch.slice(0, -1)).map(s => `${s.lat},${s.lng}`).join('|');
+        const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wps?'&waypoints='+encodeURIComponent(wps):''}&travelmode=driving`;
+        return `<a href="${url}" target="_blank" rel="noopener" class="btn btn-wa btn-sm">🧭 ${chunks.length===1?'ABRIR EN GOOGLE MAPS':`ABRIR EN GOOGLE MAPS (Tramo ${idx+1})`}</a>`;
+      }).join('');
+    }
+
+    function initRouteLeafletMap() {
+      const el = $('routeLeafletMap');
+      if (!el || !window.L) return;
+      if (leafletMap) { leafletMap.remove(); leafletMap = null; }
+      const veh = getActiveVehicle(), saved = getRouteRecord(routeDateFilter, routeModeFilter);
+      const stops = saved?.stops?.length ? saved.stops : extractStopsFromBookings(routeDateFilter, routeModeFilter);
+      const center = (veh.start_lat && veh.start_lng) ? [veh.start_lat, veh.start_lng] : [-34.77, -55.84];
+      leafletMap = L.map(el).setView(center, 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap' }).addTo(leafletMap);
+      leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+      const bounds = [];
+      if (veh.start_lat && veh.start_lng) {
+        L.marker([veh.start_lat, veh.start_lng]).bindPopup(`<strong>🏠 Guardería / Base</strong><br/>${escapeHtml(veh.start_address||'')}`).addTo(leafletLayerGroup);
+        bounds.push([veh.start_lat, veh.start_lng]);
+      }
+      stops.forEach((st, idx) => {
+        if (!st.lat || !st.lng) return;
+        const color = st.status === 'Completado' ? '#3B7A57' : (st.type === 'pickup' ? '#2F6FA3' : '#6D59A8');
+        const icon = L.divIcon({ className:'', html:`<div style="width:28px;height:28px;border-radius:50%;background:${color};color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);">${idx+1}</div>`, iconSize:[28,28], iconAnchor:[14,14] });
+        L.marker([st.lat, st.lng], { icon }).bindPopup(`<strong>${idx+1}. ${escapeHtml(st.dogNames)}</strong><br/>${st.type==='pickup'?'Recogida':'Entrega'} · ${escapeHtml(st.clientName)}<br/>ETA: ${st.eta||'—'} (${st.status})`).addTo(leafletLayerGroup);
+        bounds.push([st.lat, st.lng]);
+      });
+      if (saved?.geometry?.coordinates?.length) {
+        const latlngs = saved.geometry.coordinates.map(c => [c[1], c[0]]);
+        L.polyline(latlngs, { color:'#C86D44', weight:4, opacity:.85 }).addTo(leafletLayerGroup);
+      }
+      if (bounds.length > 1) leafletMap.fitBounds(bounds, { padding:[30, 30] });
+    }
+
+    function renderVehiclesSettingsTab(veh) {
+      return `
+        <div class="card">
+          <div class="card-header"><div class="card-title">🚐 Configuración de vehículo y ubicación de guardería</div></div>
+          <form onsubmit="saveVehicleConfig(event, '${veh.id}')" class="form-grid">
+            <div class="form-group"><label>Nombre del vehículo</label><input id="vName" class="input" required value="${escapeHtml(veh.name)}" /></div>
+            <div class="form-group"><label>Capacidad máxima de perros</label><input id="vCap" class="input" type="number" min="1" required value="${Number(veh.capacity||4)}" /></div>
+            <div class="form-group"><label>Horario inicio disponibilidad</label><input id="vStart" class="input" type="time" required value="${veh.avail_start||'07:30'}" /></div>
+            <div class="form-group"><label>Horario fin disponibilidad</label><input id="vEnd" class="input" type="time" required value="${veh.avail_end||'20:00'}" /></div>
+            <div class="form-group"><label>Costo estimado por Km ($)</label><input id="vCostKm" class="input" type="number" min="0" step="1" value="${Number(veh.cost_per_km||0)}" /></div>
+            <div class="form-group"><label>Dirección habitual guardería (salida/llegada)</label><div style="display:flex;gap:6px;"><input id="vAddr" class="input" value="${escapeHtml(veh.start_address||appState.settings.kennelAddress||'')}" /><button type="button" class="btn btn-secondary btn-sm" onclick="geocodeInputAddress('vAddr','vLat','vLng')">📍 Ubicar</button></div></div>
+            <div class="form-group"><label>Latitud base</label><input id="vLat" class="input" type="number" step="any" required value="${veh.start_lat??appState.settings.kennelLat??''}" /></div>
+            <div class="form-group"><label>Longitud base</label><input id="vLng" class="input" type="number" step="any" required value="${veh.start_lng??appState.settings.kennelLng??''}" /></div>
+            <div class="form-group full"><button type="submit" class="btn btn-primary">Guardar configuración de vehículo</button></div>
+          </form>
+        </div>
+      `;
+    }
+
+    async function saveVehicleConfig(e, id) {
+      e.preventDefault();
+      const row = { id, name:$('vName').value.trim(), capacity:Number($('vCap').value)||4, avail_start:$('vStart').value, avail_end:$('vEnd').value, cost_per_km:Number($('vCostKm').value)||0, start_address:$('vAddr').value.trim(), end_address:$('vAddr').value.trim(), start_lat:Number($('vLat').value), start_lng:Number($('vLng').value), end_lat:Number($('vLat').value), end_lng:Number($('vLng').value), active:true };
+      const { error } = await sb.from('route_vehicles').upsert(row);
+      if (error) { alert('Error: ' + error.message); return; }
+      await sb.from('app_settings').update({ kennel_address:row.start_address, kennel_lat:row.start_lat, kennel_lng:row.start_lng }).eq('id','main');
+      upsertLocal(appState.vehicles, row);
+      appState.settings.kennelAddress = row.start_address; appState.settings.kennelLat = row.start_lat; appState.settings.kennelLng = row.start_lng;
+      toast('Vehículo y ubicación base guardados'); renderCurrentView();
+    }
+
+    function renderRouteStatsTab(veh) {
+      const today = todayStr(), weekAgo = addDays(today, -7), monthPrefix = today.slice(0,7);
+      const weekRoutes = appState.dailyRoutes.filter(r => r.route_date >= weekAgo && r.route_date <= today);
+      const monthRoutes = appState.dailyRoutes.filter(r => (r.route_date||'').slice(0,7) === monthPrefix);
+      const sum = (arr) => ({
+        estKm: Math.round(arr.reduce((s,r)=>s+Number(r.estimated_km||0),0)*10)/10,
+        actKm: Math.round(arr.reduce((s,r)=>s+Number(r.actual_km||0),0)*10)/10,
+        min: arr.reduce((s,r)=>s+Number(r.estimated_min||0),0),
+        stops: arr.reduce((s,r)=>s+(r.stops?.length||0),0),
+        dogs: arr.reduce((s,r)=>s+(r.stops||[]).reduce((a,x)=>a+Number(x.dogsCount||1),0),0),
+        cost: arr.reduce((s,r)=>s+Number(r.estimated_cost||0),0)
+      });
+      const w = sum(weekRoutes), m = sum(monthRoutes);
+      return `
+        <div class="grid-2">
+          <div class="card"><div class="card-title" style="margin-bottom:10px;">📅 Últimos 7 días</div><div>Km estimados: <strong>${w.estKm} km</strong> · Km reales cargados: <strong>${w.actKm} km</strong></div><div>Tiempo conducción est.: <strong>${w.min} min</strong> · Costo est.: <strong>${money(w.cost)}</strong></div><div>Paradas: <strong>${w.stops}</strong> · Perros transportados: <strong>${w.dogs}</strong></div></div>
+          <div class="card"><div class="card-title" style="margin-bottom:10px;">🗓️ Mes actual</div><div>Km estimados: <strong>${m.estKm} km</strong> · Km reales cargados: <strong>${m.actKm} km</strong></div><div>Tiempo conducción est.: <strong>${m.min} min</strong> · Costo est.: <strong>${money(m.cost)}</strong></div><div>Costo prom./traslado: <strong>${m.stops?money(m.cost/m.stops):'$ 0'}</strong></div></div>
+        </div>
+      `;
+    }
     function renderTransfersView() {
       const sel = transferDateFilter, pickups = [], dropoffs = [], upcoming = [];
       appState.bookings.forEach(b => {
@@ -1498,12 +1951,15 @@
 
     function openClientModal(clientId = null) {
       const cli = clientId ? getClient(clientId) : null;
-      showModal(`<div class="modal" style="max-width:540px;"><div class="modal-header"><h3>${cli?`Editar cliente: ${escapeHtml(cli.name)}`:'Nuevo cliente (propietario)'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveClientForm(event,'${cli?cli.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body"><div class="form-grid"><div class="form-group full"><label>Nombre y apellido *</label><input id="cName" class="input" required value="${escapeHtml(cli?.name||'')}" /></div><div class="form-group"><label>Teléfono *</label><input id="cPhone" class="input" required value="${escapeHtml(cli?.phone||'')}" /></div><div class="form-group"><label>Dirección</label><input id="cAddress" class="input" value="${escapeHtml(cli?.address||'')}" /></div><div class="form-group full"><label>Contacto de emergencia</label><input id="cEmergency" class="input" value="${escapeHtml(cli?.emergencyContact||'')}" /></div><div class="form-group full"><label>Observaciones</label><textarea id="cNotes">${escapeHtml(cli?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${cli?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteClient('${cli.id}')">Eliminar cliente</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cliente</button></div></div></form></div>`);
+      showModal(`<div class="modal" style="max-width:540px;"><div class="modal-header"><h3>${cli?`Editar cliente: ${escapeHtml(cli.name)}`:'Nuevo cliente (propietario)'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveClientForm(event,'${cli?cli.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body"><div class="form-grid"><div class="form-group full"><label>Nombre y apellido *</label><input id="cName" class="input" required value="${escapeHtml(cli?.name||'')}" /></div><div class="form-group"><label>Teléfono *</label><input id="cPhone" class="input" required value="${escapeHtml(cli?.phone||'')}" /></div><div class="form-group"><label>Dirección</label><div style="display:flex;gap:6px;"><input id="cAddress" class="input" value="${escapeHtml(cli?.address||'')}" /><button type="button" class="btn btn-secondary btn-sm" onclick="geocodeInputAddress('cAddress','cLat','cLng','cGeoLbl')">📍 Ubicar</button></div></div>
+                <div class="form-group"><label>Latitud (Mapa)</label><input id="cLat" class="input" type="number" step="any" value="${cli?.lat??''}" placeholder="-34.77..." /></div>
+                <div class="form-group"><label>Longitud (Mapa)</label><input id="cLng" class="input" type="number" step="any" value="${cli?.lng??''}" placeholder="-55.84..." /><input id="cGeoLbl" type="hidden" value="${escapeHtml(cli?.geocodeLabel||'')}" /></div><div class="form-group full"><label>Contacto de emergencia</label><input id="cEmergency" class="input" value="${escapeHtml(cli?.emergencyContact||'')}" /></div><div class="form-group full"><label>Observaciones</label><textarea id="cNotes">${escapeHtml(cli?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${cli?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteClient('${cli.id}')">Eliminar cliente</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cliente</button></div></div></form></div>`);
     }
 
     async function saveClientForm(e, clientId) {
       e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
-      const payload = { id:clientId||uid('cli'), name:$('cName').value.trim(), phone:$('cPhone').value.trim(), address:$('cAddress').value.trim(), emergencyContact:$('cEmergency').value.trim(), notes:$('cNotes').value.trim() };
+      onst latV = $('cLat').value.trim(), lngV = $('cLng').value.trim();
+      const payload = { id:clientId||uid('cli'), name:$('cName').value.trim(), phone:$('cPhone').value.trim(), address:$('cAddress').value.trim(), lat:latV!==''?Number(latV):null, lng:lngV!==''?Number(lngV):null, geocodeLabel:$('cGeoLbl').value.trim(), emergencyContact:$('cEmergency').value.trim(), notes:$('cNotes').value.trim() };
       const { error } = await sb.from('clients').upsert(clientToRow(payload)); btn.disabled = false;
       if (error) { alert('Error: '+error.message); return; }
       upsertLocal(appState.clients, payload); closeModal(); toast('Cliente guardado en Supabase'); renderCurrentView();
@@ -1593,9 +2049,9 @@
             <h4 style="font-size:.96rem;margin-bottom:10px;">🚐 Gestión y costo de traslados</h4>
             <div class="form-grid" style="margin-bottom:12px;">
               <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de ida?</span><select id="tNeedsPickup" class="input" style="width:110px;" onchange="onToggleTransferSelect('pickup')"><option value="no" ${!t.needsPickup?'selected':''}>No</option><option value="si" ${t.needsPickup?'selected':''}>Sí</option></select></div></div>
-              <div id="pickupBox" class="form-group full ${t.needsPickup?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado ida ($)</label><input id="tPickupCost" class="input" type="number" min="0" step="50" value="${pCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Horario</label><input id="tPickupTime" class="input" type="time" value="${t.pickupTime||'08:30'}"/></div><div class="form-group"><label>Dirección</label><input id="tPickupAddress" class="input" value="${escapeHtml(t.pickupAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group"><label>Estado</label><select id="tPickupStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.pickupStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div></div></div>
+              <div id="pickupBox" class="form-group full ${t.needsPickup?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado ida ($)</label><input id="tPickupCost" class="input" type="number" min="0" step="100" value="${pCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tPickupTime" class="input" type="time" value="${t.pickupTime||'08:30'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tPickupMin" class="input" type="time" value="${t.pickupWindowMin||t.pickupTime||'08:00'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tPickupMax" class="input" type="time" value="${t.pickupWindowMax||'09:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tPickupSvc" class="input" type="number" min="1" value="${t.pickupServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tPickupStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.pickupStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección recogida</label><input id="tPickupAddress" class="input" value="${escapeHtml(t.pickupAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group full"><label>Observaciones del traslado ida</label><input id="tPickupNotes" class="input" value="${escapeHtml(t.pickupNotes||'')}" placeholder="Portón, timbre, perro nervioso..."/></div></div></div>
               <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de vuelta?</span><select id="tNeedsDropoff" class="input" style="width:110px;" onchange="onToggleTransferSelect('dropoff')"><option value="no" ${!t.needsDropoff?'selected':''}>No</option><option value="si" ${t.needsDropoff?'selected':''}>Sí</option></select></div></div>
-              <div id="dropoffBox" class="form-group full ${t.needsDropoff?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado vuelta ($)</label><input id="tDropoffCost" class="input" type="number" min="0" step="50" value="${dCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Horario</label><input id="tDropoffTime" class="input" type="time" value="${t.dropoffTime||'18:00'}"/></div><div class="form-group"><label>Dirección</label><input id="tDropoffAddress" class="input" value="${escapeHtml(t.dropoffAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group"><label>Estado</label><select id="tDropoffStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.dropoffStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div></div></div>
+              <div id="dropoffBox" class="form-group full ${t.needsDropoff?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado vuelta ($)</label><input id="tDropoffCost" class="input" type="number" min="0" step="100" value="${dCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tDropoffTime" class="input" type="time" value="${t.dropoffTime||'18:00'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tDropoffMin" class="input" type="time" value="${t.dropoffWindowMin||t.dropoffTime||'17:30'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tDropoffMax" class="input" type="time" value="${t.dropoffWindowMax||'19:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tDropoffSvc" class="input" type="number" min="1" value="${t.dropoffServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tDropoffStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.dropoffStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección entrega</label><input id="tDropoffAddress" class="input" value="${escapeHtml(t.dropoffAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group full"><label>Observaciones del traslado vuelta</label><input id="tDropoffNotes" class="input" value="${escapeHtml(t.dropoffNotes||'')}" placeholder="Avisar 10 min antes..."/></div></div></div>
             </div>
             <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
             <h4 style="font-size:.96rem;margin-bottom:10px;">💰 Costos y pagos</h4>
@@ -1649,7 +2105,7 @@
       if (!f.dogIds.length) { alert('Selecciona al menos un perro.'); return; }
       const inD = $('bInDate').value, outD = $('bOutDate').value; if (outD < inD) { alert('La fecha de salida no puede ser anterior al ingreso.'); return; }
       btn.disabled = true; const ex = bookingId ? appState.bookings.find(x=>x.id===bookingId) : null;
-      const payload = { id:bookingId||uid('res'), clientId:$('bClientId').value, dogIds:f.dogIds, checkInDate:inD, checkInTime:$('bInTime').value, checkOutDate:outD, checkOutTime:$('bOutTime').value, days:Number($('bDays').value)||calcStayDays(inD,outD,$('bInTime').value,$('bOutTime').value), dailyRate:Number($('bDailyRate').value)||0, stayTotal:f.stayTotal, transferTotal:f.transferTotal, grossSubtotal:f.grossSubtotal, discountPercent:f.discPct, discountAmount:f.discountAmount, finalTotal:f.finalTotal, paymentStatus:$('bPayStatus').value, amountPaid:f.paid, paymentDate:$('bPayDate').value, paymentMethod:$('bPayMethod').value, balanceDue:f.balanceDue, notes:$('bNotes').value.trim(), status:$('bStatus').value, actualCheckIn:ex?.actualCheckIn||'', actualCheckOut:ex?.actualCheckOut||'', transfer:{ needsPickup:f.needsPickup, pickupCost:f.pickupCost, pickupAddress:$('tPickupAddress').value.trim(), pickupTime:$('tPickupTime').value, pickupStatus:$('tPickupStatus').value, needsDropoff:f.needsDropoff, dropoffCost:f.dropoffCost, dropoffAddress:$('tDropoffAddress').value.trim(), dropoffTime:$('tDropoffTime').value, dropoffStatus:$('tDropoffStatus').value } };
+      const payload = { id:bookingId||uid('res'), clientId:$('bClientId').value, dogIds:f.dogIds, checkInDate:inD, checkInTime:$('bInTime').value, checkOutDate:outD, checkOutTime:$('bOutTime').value, days:Number($('bDays').value)||calcStayDays(inD,outD,$('bInTime').value,$('bOutTime').value), dailyRate:Number($('bDailyRate').value)||0, stayTotal:f.stayTotal, transferTotal:f.transferTotal, grossSubtotal:f.grossSubtotal, discountPercent:f.discPct, discountAmount:f.discountAmount, finalTotal:f.finalTotal, paymentStatus:$('bPayStatus').value, amountPaid:f.paid, paymentDate:$('bPayDate').value, paymentMethod:$('bPayMethod').value, balanceDue:f.balanceDue, notes:$('bNotes').value.trim(), status:$('bStatus').value, actualCheckIn:ex?.actualCheckIn||'', actualCheckOut:ex?.actualCheckOut||'', transfer:{ needsPickup:f.needsPickup, pickupCost:f.pickupCost, pickupAddress:$('tPickupAddress').value.trim(), pickupTime:$('tPickupTime').value, pickupWindowMin:$('tPickupMin').value, pickupWindowMax:$('tPickupMax').value, pickupServiceMin:Number($('tPickupSvc').value)||10, pickupNotes:$('tPickupNotes').value.trim(), pickupStatus:$('tPickupStatus').value, pickupActualTime:ex?.transfer?.pickupActualTime||'', needsDropoff:f.needsDropoff, dropoffCost:f.dropoffCost, dropoffAddress:$('tDropoffAddress').value.trim(), dropoffTime:$('tDropoffTime').value, dropoffWindowMin:$('tDropoffMin').value, dropoffWindowMax:$('tDropoffMax').value, dropoffServiceMin:Number($('tDropoffSvc').value)||10, dropoffNotes:$('tDropoffNotes').value.trim(), dropoffStatus:$('tDropoffStatus').value, dropoffActualTime:ex?.transfer?.dropoffActualTime||'' } };
       const { error } = await sb.from('bookings').upsert(bookingToRow(payload)); btn.disabled = false;
       if (error) { alert('Error guardando reserva: '+error.message); return; }
       upsertLocal(appState.bookings, payload); closeModal(); toast('Reserva guardada en Supabase'); renderCurrentView();
