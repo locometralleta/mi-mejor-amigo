@@ -1014,7 +1014,7 @@ const availCache = {};
     const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
 
     async function loadAllFromSupabase() {
-     const [resSet, resCli, resDog, resBook, resGal, resRev, resVeh, resRoutes] = await Promise.all([
+     const [resSet, resCli, resDog, resBook, resGal, resRev, resVeh, resRoutes, resPre] = await Promise.all([
         sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
         sb.from('clients').select('*').order('name'),
         sb.from('dogs').select('*').order('name'),
@@ -2003,7 +2003,18 @@ function renderPreBookingsView() {
       renderPublicGallery(); renderCurrentView(); toast('Foto eliminada de la galería');
     }
 
-    async function toggleExtraDayRule()
+    async function toggleExtraDayRule() {
+      const btn = $('toggleExtraDayBtn'); if (btn) btn.disabled = true;
+      const nextVal = !Boolean(appState.settings.chargeExtraDayAfter24h);
+      const updated = { ...appState.settings, chargeExtraDayAfter24h: nextVal };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (btn) btn.disabled = false;
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.chargeExtraDayAfter24h = nextVal; publicSettingsLoadedFromDb = true;
+      updatePublicCalculator(); syncPublicFormDates(); renderCurrentView();
+      toast(nextVal ? 'Cobro de día extra (+24 hs) ACTIVADO' : 'Cobro de día extra (+24 hs) DESACTIVADO');
+    }
+
     async function toggleAutoPlanRule() {
       const next = !Boolean(appState.settings.autoPlanNextDay);
       const updated = { ...appState.settings, autoPlanNextDay: next };
@@ -2012,6 +2023,24 @@ function renderPreBookingsView() {
       appState.settings.autoPlanNextDay = next;
       renderCurrentView(); toast(next ? 'Automatización nocturna ACTIVADA' : 'Automatización nocturna DESACTIVADA');
     }
+
+    async function addBlockedDate() {
+      const d = $('blockDateInput')?.value; if (!d) return;
+      const list = [...new Set([...(appState.settings.blockedDates||[]), d])].sort();
+      const updated = { ...appState.settings, blockedDates: list };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha bloqueada');
+    }
+
+    async function removeBlockedDate(d) {
+      const list = (appState.settings.blockedDates||[]).filter(x => x !== d);
+      const updated = { ...appState.settings, blockedDates: list };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha habilitada');
+    }
+    
 
     async function addBlockedDate() {
       const d = $('blockDateInput')?.value; if (!d) return;
