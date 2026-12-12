@@ -2042,33 +2042,7 @@ function renderPreBookingsView() {
     }
     
 
-    async function addBlockedDate() {
-      const d = $('blockDateInput')?.value; if (!d) return;
-      const list = [...new Set([...(appState.settings.blockedDates||[]), d])].sort();
-      const updated = { ...appState.settings, blockedDates: list };
-      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
-      if (error) { alert('Error: ' + error.message); return; }
-      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha bloqueada');
-    }
-
-    async function removeBlockedDate(d) {
-      const list = (appState.settings.blockedDates||[]).filter(x => x !== d);
-      const updated = { ...appState.settings, blockedDates: list };
-      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
-      if (error) { alert('Error: ' + error.message); return; }
-      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha habilitada');
-    }
-    {
-      const btn = $('toggleExtraDayBtn'); if (btn) btn.disabled = true;
-      const nextVal = !Boolean(appState.settings.chargeExtraDayAfter24h);
-      const updated = { ...appState.settings, chargeExtraDayAfter24h: nextVal };
-      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
-      if (btn) btn.disabled = false;
-      if (error) { alert('Error: ' + error.message); return; }
-      appState.settings.chargeExtraDayAfter24h = nextVal; publicSettingsLoadedFromDb = true;
-      updatePublicCalculator(); syncPublicFormDates(); renderCurrentView();
-      toast(nextVal ? 'Cobro de día extra (+24 hs) ACTIVADO' : 'Cobro de día extra (+24 hs) DESACTIVADO');
-    }
+   
 
     async function saveSettingsForm(e) {
       e.preventDefault();
