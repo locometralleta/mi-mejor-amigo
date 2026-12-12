@@ -201,6 +201,77 @@ async function handleRoutesApi(request, env) {
   }
 }
 
+async function runNightlyAutoPlan(env) {
+  const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  const apiKey = env.HEIGIT_API_KEY;
+  if (!srvKey || !apiKey) return;
+
+  const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}`, 'Content-Type': 'application/json' };
+  const setRes = await fetch(`${SUPABASE_URL}/rest/v1/app_settings?id=eq.main&select=*`, { headers: sbHeaders });
+  const settings = (await setRes.json())?.[0];
+  if (!settings || !settings.auto_plan_next_day) return;
+
+  // Mañana en horario Uruguay (UTC-3)
+  const tomorrowStr = new Date(Date.now() - 3 * 3600000 + 86400000).toISOString().slice(0, 10);
+  const [vehRes, cliRes, dogRes, bookRes] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/route_vehicles?active=eq.true&select=*`, { headers: sbHeaders }),
+    fetch(`${SUPABASE_URL}/rest/v1/clients?select=*`, { headers: sbHeaders }),
+    fetch(`${SUPABASE_URL}/rest/v1/dogs?select=*`, { headers: sbHeaders }),
+    fetch(`${SUPABASE_URL}/rest/v1/bookings?status=neq.Cancelado&select=*`, { headers: sbHeaders })
+  ]);
+  const veh = (await vehRes.json())?.[0];
+  const clients = await cliRes.json();
+  const dogs = await dogRes.json();
+  const bookings = await bookRes.json();
+  if (!veh?.start_lat || !veh?.start_lng || !Array.isArray(bookings)) return;
+
+  const stops = [];
+  bookings.forEach(b => {
+    const cli = clients.find(c => c.id === b.client_id);
+    if (!cli?.lat || !cli?.lng) return;
+    const t = b.transfer || {};
+    const dogNames = (b.dog_ids || []).map(id => dogs.find(d => d.id === id)?.name).filter(Boolean).join(', ') || 'Mascota';
+    const dogsCount = (b.dog_ids || []).length || 1;
+    if (t.needsPickup && b.check_in_date === tomorrowStr) {
+      stops.push({ id:`${b.id}_pickup`, bookingId:b.id, type:'pickup', dogNames, dogsCount, clientId:cli.id, clientName:cli.name, phone:cli.phone, address:t.pickupAddress||cli.address||'', lat:cli.lat, lng:cli.lng, windowMin:t.pickupWindowMin||t.pickupTime||'08:00', windowMax:t.pickupWindowMax||'09:00', preferredTime:t.pickupTime||'08:30', serviceMin:Number(t.pickupServiceMin)||10, notes:t.pickupNotes||b.notes||'', status:'Pendiente' });
+    }
+    if (t.needsDropoff && b.check_out_date === tomorrowStr) {
+      stops.push({ id:`${b.id}_dropoff`, bookingId:b.id, type:'dropoff', dogNames, dogsCount, clientId:cli.id, clientName:cli.name, phone:cli.phone, address:t.dropoffAddress||cli.address||'', lat:cli.lat, lng:cli.lng, windowMin:t.dropoffWindowMin||t.dropoffTime||'17:30', windowMax:t.dropoffWindowMax||'19:00', preferredTime:t.dropoffTime||'18:00', serviceMin:Number(t.dropoffServiceMin)||10, notes:t.dropoffNotes||b.notes||'', status:'Pendiente' });
+    }
+  });
+  if (!stops.length) return;
+
+  const vroomPayload = {
+    vehicles: [{ id:1, profile:'driving-car', start:[Number(veh.start_lng), Number(veh.start_lat)], end:[Number(veh.end_lng||veh.start_lng), Number(veh.end_lat||veh.start_lat)], capacity:[Math.max(1, Number(veh.capacity)||4)], time_window:[toSec(veh.avail_start||'07:30'), toSec(veh.avail_end||'20:00')] }],
+    jobs: stops.map((st, i) => ({ id:i+1, location:[Number(st.lng), Number(st.lat)], service:Math.max(60,(st.serviceMin||10)*60), pickup:st.type==='pickup'?[st.dogsCount]:[0], delivery:st.type==='dropoff'?[st.dogsCount]:[0], time_windows:[[toSec(st.windowMin), Math.max(toSec(st.windowMin)+300, toSec(st.windowMax))]] }))
+  };
+  const optRes = await fetch(`${HEIGIT_BASE}/optimization`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify(vroomPayload) });
+  const optJson = await optRes.json();
+  if (!optRes.ok || optJson.code !== 0) return;
+
+  const route = optJson.routes?.[0], orderedStops = [], coords = [];
+  (route?.steps || []).forEach(s => {
+    if (s.type === 'start' || s.type === 'end') coords.push(s.location);
+    else if (s.type === 'job') { coords.push(s.location); orderedStops.push({ ...stops[s.job-1], eta:secToHHMM(s.arrival) }); }
+  });
+  const unassigned = (optJson.unassigned || []).map(u => { const o = stops[u.id-1]; return { id:o?.id, dogNames:o?.dogNames, clientName:o?.clientName, window:`${o?.windowMin}-${o?.windowMax}` }; });
+
+  let geometry = null, dist = route?.distance || 0, dur = route?.duration || 0;
+  if (coords.length >= 2) {
+    const dRes = await fetch(`${HEIGIT_BASE}/v2/directions/driving-car/geojson`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify({ coordinates:coords }) });
+    if (dRes.ok) { const dj = await dRes.json(); const f = dj.features?.[0]; if (f) { geometry = f.geometry; dist = f.properties?.summary?.distance ?? dist; dur = f.properties?.summary?.duration ?? dur; } }
+  }
+  const stStep = route?.steps?.find(s=>s.type==='start'), enStep = route?.steps?.find(s=>s.type==='end');
+  if (orderedStops.length) { orderedStops[0].departureTime = stStep ? secToHHMM(stStep.arrival) : veh.avail_start; orderedStops[0].returnTime = enStep ? secToHHMM(enStep.arrival) : ''; }
+  const estKm = Math.round((dist/1000)*10)/10;
+
+  await fetch(`${SUPABASE_URL}/rest/v1/daily_routes`, {
+    method: 'POST',
+    headers: { ...sbHeaders, Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({ id:`${tomorrowStr}_combined`, route_date:tomorrowStr, route_mode:'combined', vehicle_id:veh.id, status:'borrador', stops:orderedStops, unassigned, geometry, estimated_km:estKm, estimated_min:Math.round(dur/60), estimated_cost:Math.round(estKm*(veh.cost_per_km||0)), is_real_calculation:true, auto_generated:true, updated_at:new Date().toISOString() })
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -208,5 +279,8 @@ export default {
       return handleRoutesApi(request, env);
     }
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runNightlyAutoPlan(env));
   }
 };
