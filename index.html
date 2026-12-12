@@ -1958,7 +1958,7 @@
 
     async function saveClientForm(e, clientId) {
       e.preventDefault(); const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
-      onst latV = $('cLat').value.trim(), lngV = $('cLng').value.trim();
+      const latV = $('cLat').value.trim(), lngV = $('cLng').value.trim();
       const payload = { id:clientId||uid('cli'), name:$('cName').value.trim(), phone:$('cPhone').value.trim(), address:$('cAddress').value.trim(), lat:latV!==''?Number(latV):null, lng:lngV!==''?Number(lngV):null, geocodeLabel:$('cGeoLbl').value.trim(), emergencyContact:$('cEmergency').value.trim(), notes:$('cNotes').value.trim() };
       const { error } = await sb.from('clients').upsert(clientToRow(payload)); btn.disabled = false;
       if (error) { alert('Error: '+error.message); return; }
