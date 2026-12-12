@@ -1214,7 +1214,7 @@
       const { data: { session } } = await sb.auth.getSession();
       const token = session?.access_token;
       if (!token) throw new Error('Sesión expirada. Vuelve a iniciar sesión.');
-      const res = await fetch('/.netlify/functions/routes-api', {
+      const res = await fetch('/api/routes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload)
