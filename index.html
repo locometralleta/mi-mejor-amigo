@@ -386,6 +386,7 @@
               </div>
               <p id="calcRuleHint" class="muted" style="font-size:.77rem; margin-top:2px;"></p>
             </div>
+            <div id="calcAvailabilityAlert" style="margin-top:12px;padding:10px 12px;border-radius:10px;font-size:.85rem;font-weight:600;background:var(--sage-soft);color:var(--sage);">🟢 Verificando disponibilidad...</div>
             <button type="button" class="btn btn-primary" style="width:100%; margin-top:14px;" onclick="applyCalcToReservation()">Pasar estos datos a mi solicitud de reserva →</button>
           </div>
 
@@ -408,6 +409,7 @@
               <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedPickup" onchange="syncPublicFormDates()" /><span>🚐 Necesito traslado de ida</span></label></div>
               <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedDropoff" onchange="syncPublicFormDates()" /><span>🏡 Necesito traslado de vuelta</span></label></div>
               <div class="form-group full"><label>Estimación según horarios</label><div id="pbEstimatePreview" class="input" style="background:var(--surface-soft); font-weight:700; color:var(--primary-dark);">—</div></div>
+              <div id="pbAvailabilityAlert" class="form-group full hidden" style="padding:10px 12px;border-radius:10px;font-size:.85rem;font-weight:600;"></div>
               <div class="form-group full"><label for="pbNotes">Observaciones</label><textarea id="pbNotes" placeholder="Dirección si necesitas traslado, alimento especial, medicación o cuidados..."></textarea></div>
               <div class="form-group full"><button type="submit" class="btn btn-wa btn-lg" style="width:100%;">💬 Enviar solicitud por WhatsApp</button></div>
             </form>
@@ -575,6 +577,7 @@
       { id: 'guarderia', label: 'Perros en guardería', short: 'Guardería', icon: '🐕', subtitle: 'Control diario de ingresos y egresos reales' },
       { id: 'directorio', label: 'Clientes y perros', short: 'Clientes', icon: '📇', subtitle: 'Propietarios, múltiples mascotas y fichas' },
       { id: 'traslados', label: 'Traslados', short: 'Traslados', icon: '🚐', subtitle: 'Agenda diaria de recogidas y entregas' },
+      { id: 'prereservas', label: 'Pre-reservas', short: 'Solicitudes', icon: '📩', subtitle: 'Solicitudes recibidas desde la web pública' },
       { id: 'recorridos', label: 'Recorridos diarios', short: 'Recorridos', icon: '🗺️', subtitle: 'Planificación, mapa y optimización de rutas' },
       { id: 'facturacion', label: 'Facturación Mensual', short: 'Facturas', icon: '💳', subtitle: 'Estadías, traslados, descuentos y cobros' },
       { id: 'reportes', label: 'Reportes', short: 'Reportes', icon: '📊', subtitle: 'Exportar PDFs y planillas Excel' },
@@ -639,6 +642,13 @@
     const transferBadgeClass = (s) => ({ 'Pendiente':'badge-pendiente','A coordinar':'badge-coordinar','En camino':'badge-camino','Realizado':'badge-realizado' }[s] || 'badge-pendiente');
     const paymentBadgeClass = (s) => ({ 'Pagado':'badge-pay-pagado','Pago parcial':'badge-pay-parcial','Pendiente':'badge-pay-pendiente' }[s] || 'badge-pay-pendiente');
 
+
+    function sendQuickWhatsApp(rawPhone, text) {
+      let d = String(rawPhone || '').replace(/\D/g, '');
+      if (!d) { alert('Este cliente no tiene teléfono cargado.'); return; }
+      if (d.startsWith('0')) d = '598' + d.slice(1);
+      window.open(`https://wa.me/${d}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    }
     function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; $('toastContainer').appendChild(el); setTimeout(() => el.remove(), 3200); }
     function renderAvatar(dog, sizeClass = '') { return (dog && dog.photo) ? `<img src="${dog.photo}" alt="${escapeHtml(dog.name)}" class="avatar ${sizeClass}" />` : `<div class="avatar ${sizeClass}">${dog?.name ? escapeHtml(dog.name.charAt(0).toUpperCase()) : '🐶'}</div>`; }
 
@@ -834,7 +844,46 @@
       if (e.key === 'ArrowLeft') shiftLightbox(-1);
       if (e.key === 'ArrowRight') shiftLightbox(1);
     });
+const availCache = {};
+    async function checkRangeAvailability(dFrom, dTo, petsCount = 1) {
+      const blocked = Array.isArray(appState.settings.blockedDates) ? appState.settings.blockedDates : [];
+      const maxCap = Math.max(1, Number(appState.settings.maxDailyCapacity) || 15);
+      const datesInRange = [];
+      let cur = dFrom;
+      for (let i = 0; i < 90 && cur <= dTo; i++) { datesInRange.push(cur); cur = addDays(cur, 1); }
 
+      const blockedHit = datesInRange.filter(d => blocked.includes(d));
+      if (blockedHit.length) {
+        return { ok: false, reason: 'blocked', msg: `🔴 Sin cupo: fechas cerradas (${blockedHit.map(formatDisplayDate).join(', ')}). Consúltanos por lista de espera.` };
+      }
+      if (!sb) return { ok: true, msg: '🟢 Consulta disponibilidad final por WhatsApp.' };
+
+      const key = `${dFrom}_${dTo}`;
+      try {
+        if (!availCache[key]) {
+          const { data, error } = await sb.rpc('get_public_availability', { d_from: dFrom, d_to: dTo });
+          if (!error && Array.isArray(data)) availCache[key] = data;
+        }
+        const rows = availCache[key] || [];
+        const fullDays = rows.filter(r => (Number(r.dogs_count) + petsCount) > maxCap);
+        if (fullDays.length) {
+          return { ok: false, reason: 'full', msg: `🔴 Cupo completo para ${fullDays.map(r => formatDisplayDate(r.day)).join(', ')} (${maxCap}/${maxCap} lugares). Consúltanos por excepciones.` };
+        }
+        const minFree = rows.length ? Math.min(...rows.map(r => maxCap - Number(r.dogs_count))) : maxCap;
+        if (minFree <= 3) return { ok: true, msg: `🟡 ¡Últimos ${Math.max(1, minFree)} lugares disponibles en estas fechas!` };
+        return { ok: true, msg: '🟢 Hay lugares disponibles para las fechas seleccionadas.' };
+      } catch (e) { return { ok: true, msg: '🟢 Consulta disponibilidad por WhatsApp.' }; }
+    }
+
+    async function refreshPublicAvailabilityUI(inD, outD, pets, elId) {
+      const el = $(elId); if (!el || !inD || !outD || outD < inD) return;
+      const res = await checkRangeAvailability(inD, outD, pets);
+      el.classList.remove('hidden');
+      el.textContent = res.msg;
+      if (!res.ok) { el.style.background = 'var(--danger-soft)'; el.style.color = 'var(--danger)'; }
+      else if (res.msg.startsWith('🟡')) { el.style.background = 'var(--amber-soft)'; el.style.color = '#9A5513'; }
+      else { el.style.background = 'var(--sage-soft)'; el.style.color = 'var(--sage)'; }
+    }
     function updatePublicCalculator() {
       const inD = $('calcInDate').value || todayStr(), inT = $('calcInTime').value || '09:00';
       let outD = $('calcOutDate').value || inD; const outT = $('calcOutTime').value || '09:00';
@@ -875,6 +924,7 @@
       $('calcRuleHint').textContent = (extraRule && dur.extraHours > 0)
         ? `* Como la estadía supera las ${dur.fullDays*24} hs (${dur.totalHours} hs totales), se cobran ${dur.days} días.`
         : `* Presupuesto estimado. Descuentos especiales se coordinan por WhatsApp.`;
+      refreshPublicAvailabilityUI(inD, outD, pets, 'calcAvailabilityAlert');
     }
 
     function applyCalcToReservation() {
@@ -900,6 +950,7 @@
       const fin = computeFinancials({ dogsCount:pets, days:dur.days, dailyRate:Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE), needsPickup:$('pbNeedPickup').checked, pickupCost:Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST), needsDropoff:$('pbNeedDropoff').checked, dropoffCost:Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST), discountPercent:0, amountPaid:0 });
       const trText = fin.transferTotal > 0 ? ` + Traslados ${money(fin.transferTotal)}` : '';
       $('pbEstimatePreview').textContent = `${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'} (${pets} ${pets===1?'perro':'perros'}${trText}) · Est. ${money(fin.finalTotal)}`;
+    refreshPublicAvailabilityUI(inEl.value, outEl.value, pets, 'pbAvailabilityAlert');
     }
 
     function submitPublicWhatsAppBooking(e) {
@@ -919,6 +970,14 @@
         `📅 *Salida:* ${formatDisplayDate(checkOut)} a las ${outTime} hs`, `⏱️ *Duración:* ${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'}${ruleNote}`,
         `🚐 *Traslados:* ${trasladosTxt}`, `💰 *Total estimado:* ${money(fin.finalTotal)}`, notes ? `📝 *Observaciones:* ${notes}` : ''
       ].filter(Boolean).join('\n');
+      if (sb) {
+        sb.from('pre_bookings').insert({
+          id: uid('pre'), owner_name: owner, phone, pet_name: petName, breed, age, pets_count: petsCount,
+          check_in_date: checkIn, in_time: inTime, check_out_date: checkOut, out_time: outTime,
+          need_pickup: needPickup, need_dropoff: needDropoff, estimated_days: dur.days, estimated_total: fin.finalTotal,
+          notes, status: 'pendiente'
+        }).then(() => {});
+      }
       const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
       const fb = $('pbWaFallback');
       fb.innerHTML = `✅ ¡Solicitud lista! Si WhatsApp no se abrió automáticamente, <a href="${waUrl}" target="_blank" rel="noopener" style="font-weight:700; text-decoration:underline;">haz clic aquí para enviar tu reserva</a>.`;
@@ -934,13 +993,12 @@
        SUPABASE MAPPERS, LOAD & REALTIME SYNC
     ============================================================ */
     let appState = {
-      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true, instagramUrl:'', googleUrl:'', kennelAddress:'', kennelLat:null, kennelLng:null, autoPlanNextDay:false },
-      clients:[], dogs:[], bookings:[], gallery:[], reviews:[], vehicles:[], dailyRoutes:[]
+      settings:{ kennelName:'Mi mejor amigo', defaultDailyRate:FALLBACK_DAILY_RATE, defaultPickupCost:FALLBACK_PICKUP_COST, defaultDropoffCost:FALLBACK_DROPOFF_COST, chargeExtraDayAfter24h:true, instagramUrl:'', googleUrl:'', kennelAddress:'', kennelLat:null, kennelLng:null, autoPlanNextDay:false, maxDailyCapacity:15, blockedDates:[] },
+      clients:[], dogs:[], bookings:[], gallery:[], reviews:[], vehicles:[], dailyRoutes:[], preBookings:[]
     };
 
-   const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'', kennelAddress:r?.kennel_address||'', kennelLat:r?.kennel_lat??null, kennelLng:r?.kennel_lng??null, autoPlanNextDay:Boolean(r?.auto_plan_next_day) });
-    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', kennel_address:s.kennelAddress||'', kennel_lat:s.kennelLat??null, kennel_lng:s.kennelLng??null, auto_plan_next_day:Boolean(s.autoPlanNextDay), updated_at:new Date().toISOString() });
-
+   const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'', kennelAddress:r?.kennel_address||'', kennelLat:r?.kennel_lat??null, kennelLng:r?.kennel_lng??null, autoPlanNextDay:Boolean(r?.auto_plan_next_day), maxDailyCapacity:Number(r?.max_daily_capacity??15), blockedDates:Array.isArray(r?.blocked_dates)?r.blocked_dates:[] });
+    const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', kennel_address:s.kennelAddress||'', kennel_lat:s.kennelLat??null, kennel_lng:s.kennelLng??null, auto_plan_next_day:Boolean(s.autoPlanNextDay), max_daily_capacity:Math.max(1,Number(s.maxDailyCapacity||15)), blocked_dates:Array.isArray(s.blockedDates)?s.blockedDates:[], updated_at:new Date().toISOString() });
     
     
     const galleryFromRow = (r) => ({ id:r.id, url:r.image_data, caption:r.caption||'Momentos en Mi mejor amigo', createdAt:r.created_at });
@@ -964,8 +1022,9 @@
         sb.from('gallery_photos').select('*').order('created_at', { ascending:false }),
         sb.from('reviews').select('*').order('created_at', { ascending:false }),
         sb.from('route_vehicles').select('*').order('name'),
-        sb.from('daily_routes').select('*').order('route_date', { ascending:false })
-      ])
+        sb.from('daily_routes').select('*').order('route_date', { ascending:false }),
+        sb.from('pre_bookings').select('*').order('created_at', { ascending:false })
+      ]);
       const err = resSet.error || resCli.error || resDog.error || resBook.error;
       if (err) { alert('Error conectando con Supabase: ' + err.message); return; }
       if (resSet.data) { appState.settings = settingsFromRow(resSet.data); publicSettingsLoadedFromDb = true; }
@@ -976,6 +1035,7 @@
       if (!resRev.error && Array.isArray(resRev.data)) appState.reviews = resRev.data.map(reviewFromRow);
       if (!resVeh.error && Array.isArray(resVeh.data)) appState.vehicles = resVeh.data;
       if (!resRoutes.error && Array.isArray(resRoutes.data)) appState.dailyRoutes = resRoutes.data;
+      if (!resPre.error && Array.isArray(resPre.data)) appState.preBookings = resPre.data;
       updateBranding(); updatePublicCalculator(); syncPublicFormDates(); renderPublicGallery(); renderPublicReviews(); renderPublicSocialLinks();
     }
 
@@ -1024,6 +1084,11 @@
           if (p.eventType === 'DELETE') appState.bookings = appState.bookings.filter(b => b.id !== p.old.id);
           else if (p.new) upsertLocal(appState.bookings, bookingFromRow(p.new));
           safeRefreshAdminView();
+        })
+        .on('postgres_changes', { event:'*', schema:'public', table:'pre_bookings' }, (p) => {
+          if (p.eventType === 'DELETE') appState.preBookings = appState.preBookings.filter(x => x.id !== p.old.id);
+          else if (p.new) upsertLocal(appState.preBookings, p.new);
+          if (currentView === 'prereservas' || currentView === 'inicio') safeRefreshAdminView();
         })
         .subscribe((status) => setRealtimeStatus(status === 'SUBSCRIBED'));
     }
@@ -1074,6 +1139,7 @@
       else if (currentView==='guarderia') c.innerHTML = renderGuarderiaView();
       else if (currentView==='directorio') c.innerHTML = renderDirectoryView();
       else if (currentView==='traslados') c.innerHTML = renderTransfersView();
+        else if (currentView==='prereservas') c.innerHTML = renderPreBookingsView();
         else if (currentView==='recorridos') { c.innerHTML = renderRoutesView(); setTimeout(initRouteLeafletMap, 40); }
       else if (currentView==='facturacion') c.innerHTML = renderBillingView();
       else if (currentView==='reportes') c.innerHTML = renderReportsView();
@@ -1100,11 +1166,83 @@
       pendingTransfers.sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
       return { currentlyInBookings, currentlyInDogsCount, nextCheckIns, nextCheckOuts, monthBilled, monthCollected, monthTransfers, unpaidBookings, totalPendingBalance, pendingTransfers };
     }
+function renderPreBookingsView() {
+      const pending = appState.preBookings.filter(p => p.status === 'pendiente');
+      const others = appState.preBookings.filter(p => p.status !== 'pendiente');
+      return `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header"><div class="card-title">📩 Solicitudes pendientes de aprobar (${pending.length})</div></div>
+          ${pending.length === 0 ? `<div class="empty-state">No tienes pre-reservas pendientes en este momento.</div>` : `
+            <div class="list-stack">
+              ${pending.map(p => `
+                <div class="list-row">
+                  <div style="flex:1;min-width:240px;">
+                    <strong>🐶 ${escapeHtml(p.pet_name)}</strong> (${escapeHtml(p.breed)} · ${escapeHtml(p.age)}) · <span class="badge badge-pendiente">${p.pets_count} ${p.pets_count===1?'perro':'perros'}</span>
+                    <div class="muted">👤 ${escapeHtml(p.owner_name)} · 📞 <a href="tel:${escapeHtml(p.phone)}">${escapeHtml(p.phone)}</a></div>
+                    <div class="muted">📅 ${formatDisplayDate(p.check_in_date)} (${p.in_time}) → ${formatDisplayDate(p.check_out_date)} (${p.out_time}) · ${p.estimated_days} d. · Est: <strong>${money(p.estimated_total)}</strong></div>
+                    <div class="muted">🚐 Traslados: ${p.need_pickup?'Ida ':''}${p.need_dropoff?'Vuelta':''}${(!p.need_pickup&&!p.need_dropoff)?'No':''}</div>
+                    ${p.notes ? `<div class="muted">📝 ${escapeHtml(p.notes)}</div>` : ''}
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn-sage btn-sm" onclick="approvePreBooking('${p.id}')">✓ Aprobar y cargar</button>
+                    <button class="btn btn-wa btn-sm" onclick="sendQuickWhatsApp('${escapeHtml(p.phone)}', '¡Hola ${escapeHtml(p.owner_name)}! Recibimos tu solicitud en Mi mejor amigo para ${escapeHtml(p.pet_name)} del ${formatDisplayDate(p.check_in_date)} al ${formatDisplayDate(p.check_out_date)}.')">📲 WhatsApp</button>
+                    <button class="btn btn-danger btn-sm" onclick="discardPreBooking('${p.id}')">Descartar</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+        ${others.length ? `<div class="card"><div class="card-header"><div class="card-title">Historial de solicitudes (${others.length})</div></div><div class="list-stack">${others.slice(0,15).map(p=>`<div class="list-row"><div><strong>${escapeHtml(p.owner_name)}</strong> · ${escapeHtml(p.pet_name)} (${formatDisplayDate(p.check_in_date)})</div><span class="badge ${p.status==='aprobada'?'badge-ingresado':'badge-finalizado'}">${p.status}</span></div>`).join('')}</div></div>` : ''}
+      `;
+    }
 
+    async function approvePreBooking(preId) {
+      const p = appState.preBookings.find(x => x.id === preId); if (!p) return;
+      toast('Creando cliente, perro y reserva...');
+      let cli = appState.clients.find(c => c.phone.replace(/\D/g,'') === p.phone.replace(/\D/g,''));
+      if (!cli) {
+        cli = { id:uid('cli'), name:p.owner_name, phone:p.phone, address:'', lat:null, lng:null, geocodeLabel:'', emergencyContact:'', notes:'Creado desde pre-reserva web' };
+        await sb.from('clients').upsert(clientToRow(cli));
+        upsertLocal(appState.clients, cli);
+      }
+      let dog = getDogsByClient(cli.id).find(d => d.name.toLowerCase() === p.pet_name.toLowerCase());
+      if (!dog) {
+        dog = { id:uid('dog'), clientId:cli.id, name:p.pet_name, photo:'', breed:p.breed||'', dob:'', ageText:p.age||'', sex:'Macho', vetInfo:'', notes:p.notes||'' };
+        await sb.from('dogs').upsert(dogToRow(dog));
+        upsertLocal(appState.dogs, dog);
+      }
+      const rate = Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE);
+      const pCost = p.need_pickup ? Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST) : 0;
+      const dCost = p.need_dropoff ? Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST) : 0;
+      const fin = computeFinancials({ dogsCount:1, days:p.estimated_days, dailyRate:rate, needsPickup:p.need_pickup, pickupCost:pCost, needsDropoff:p.need_dropoff, dropoffCost:dCost, discountPercent:0, amountPaid:0 });
+      const resPayload = {
+        id:uid('res'), clientId:cli.id, dogIds:[dog.id],
+        checkInDate:p.check_in_date, checkInTime:p.in_time, checkOutDate:p.check_out_date, checkOutTime:p.out_time,
+        days:p.estimated_days, dailyRate:rate, stayTotal:fin.stayTotal, transferTotal:fin.transferTotal, grossSubtotal:fin.grossSubtotal,
+        discountPercent:0, discountAmount:0, finalTotal:fin.finalTotal, paymentStatus:'Pendiente', amountPaid:0, paymentDate:'', paymentMethod:'Efectivo', balanceDue:fin.finalTotal,
+        notes:p.notes||'', status:'Confirmado', actualCheckIn:'', actualCheckOut:'',
+        transfer:{ needsPickup:p.need_pickup, pickupCost:pCost, pickupAddress:cli.address||'', pickupTime:p.in_time, pickupWindowMin:p.in_time, pickupWindowMax:p.in_time, pickupServiceMin:10, pickupNotes:'', pickupStatus:'Pendiente', pickupActualTime:'', needsDropoff:p.need_dropoff, dropoffCost:dCost, dropoffAddress:cli.address||'', dropoffTime:p.out_time, dropoffWindowMin:p.out_time, dropoffWindowMax:p.out_time, dropoffServiceMin:10, dropoffNotes:'', dropoffStatus:'Pendiente', dropoffActualTime:'' }
+      };
+      await sb.from('bookings').upsert(bookingToRow(resPayload));
+      upsertLocal(appState.bookings, resPayload);
+      await sb.from('pre_bookings').update({ status:'aprobada' }).eq('id', preId);
+      p.status = 'aprobada';
+      toast('¡Pre-reserva aprobada y cargada en Agenda!');
+      renderCurrentView();
+    }
+
+    async function discardPreBooking(preId) {
+      if (!confirm('¿Descartar esta solicitud?')) return;
+      await sb.from('pre_bookings').update({ status:'descartada' }).eq('id', preId);
+      const p = appState.preBookings.find(x => x.id === preId); if (p) p.status = 'descartada';
+      renderCurrentView(); toast('Solicitud descartada');
+    }
     function renderDashboardView() {
       const m = getDashboardMetrics(), today = todayStr();
       return `
         ${appState.clients.length===0?`<div class="card" style="margin-bottom:18px;background:var(--primary-soft);border-color:var(--primary);"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;"><div><strong>👋 ¡Conectado a Supabase!</strong><div class="muted">Tu base en la nube está vacía. Agrega tu primer cliente o carga datos de ejemplo.</div></div><button class="btn btn-primary btn-sm" onclick="loadSampleDataToSupabase()">✨ Cargar datos de ejemplo</button></div></div>`:''}
+        ${appState.preBookings.filter(p=>p.status==='pendiente').length>0 ? `<div class="card" style="margin-bottom:16px;background:var(--amber-soft);border-color:var(--amber);"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><strong>📩 Tienes ${appState.preBookings.filter(p=>p.status==='pendiente').length} pre-reserva(s) nueva(s) esperando aprobación</strong><button class="btn btn-primary btn-sm" onclick="navigate('prereservas')">Revisar solicitudes →</button></div></div>` : ''}
         <div class="stats-grid">
           <div class="stat-card" onclick="navigate('guarderia')"><div><div class="stat-label">Perros hospedados hoy</div><div class="stat-value" style="color:var(--sage);">${m.currentlyInDogsCount}</div><div class="stat-sub">${m.currentlyInBookings.length} estadías activas</div></div><div class="stat-icon" style="background:var(--sage-soft);color:var(--sage);">🐕</div></div>
           <div class="stat-card" onclick="navigate('facturacion')"><div><div class="stat-label">Ingresos del mes (cobrado)</div><div class="stat-value" style="color:var(--blue);">${money(m.monthCollected)}</div><div class="stat-sub">Facturado: ${money(m.monthBilled)} (inc. ${money(m.monthTransfers)} traslados)</div></div><div class="stat-icon" style="background:var(--blue-soft);color:var(--blue);">💰</div></div>
@@ -1139,7 +1277,9 @@
       let cells = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(w=>`<div class="cal-weekday">${w}</div>`).join('');
       for (let i=0;i<42;i++) {
         const d = new Date(start); d.setDate(start.getDate()+i); const dStr = formatDateStr(d), list = bookingsForDate(dStr);
-        cells += `<div class="cal-cell ${d.getMonth()===month?'':'other-month'} ${dStr===today?'today':''}" onclick="calendarCursor='${dStr}';setCalendarMode('day');"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="cal-day-num">${d.getDate()}</span>${list.length>0?`<span class="muted" style="font-size:.7rem;">${list.length}</span>`:''}</div>${list.slice(0,3).map(b=>`<div class="cal-pill ${bookingBadgeClass(b.status)}" onclick="event.stopPropagation();openBookingModal('${b.id}')">${b.checkInDate===dStr?'📥 ':(b.checkOutDate===dStr?'📤 ':'')}${escapeHtml(getBookingDogNames(b))}</div>`).join('')}${list.length>3?`<div class="muted" style="font-size:.68rem;">+${list.length-3} más</div>`:''}</div>`;
+        const dogsCnt = list.reduce((s,b)=>s+(b.dogIds?.length||0),0), maxCap = Number(appState.settings.maxDailyCapacity||15), isBlocked = (appState.settings.blockedDates||[]).includes(dStr);
+        const capColor = isBlocked || dogsCnt>=maxCap ? 'var(--danger)' : (dogsCnt>=maxCap-2 ? 'var(--amber)' : 'var(--text-muted)');
+        cells += `<div class="cal-cell ${d.getMonth()===month?'':'other-month'} ${dStr===today?'today':''}" onclick="calendarCursor='${dStr}';setCalendarMode('day');"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="cal-day-num">${d.getDate()}</span><span style="font-size:.68rem;font-weight:700;color:${capColor};">${isBlocked?'🚫 Cerrado':`${dogsCnt}/${maxCap} 🐾`}</span></div>${list.slice(0,3).map(b=>`<div class="cal-pill ${bookingBadgeClass(b.status)}" onclick="event.stopPropagation();openBookingModal('${b.id}')">${b.checkInDate===dStr?'📥 ':(b.checkOutDate===dStr?'📤 ':'')}${escapeHtml(getBookingDogNames(b))}</div>`).join('')}${list.length>3?`<div class="muted" style="font-size:.68rem;">+${list.length-3} más</div>`:''}</div>`;
       }
       return `<div class="cal-month-grid">${cells}</div>`;
     }
@@ -1165,7 +1305,9 @@
       return `
         <div class="card" style="margin-bottom:18px;">
           <div class="card-header"><div><div class="card-title">🐕 Estadías actualmente alojadas (${alojados.length})</div><div class="muted">Control de perros hospedados, costos, saldos y salida real.</div></div><button class="btn btn-primary btn-sm" onclick="openBookingModal()">+ Nueva reserva</button></div>
-          ${alojados.length===0?`<div class="empty-state">No hay perros alojados en este momento.</div>`:`<div class="grid-3">${alojados.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b),overdue=b.checkOutDate<today,leavesToday=b.checkOutDate===today;return `<div class="card" style="padding:15px;border-color:${overdue?'var(--danger)':(leavesToday?'var(--amber)':'var(--border)')};"><div style="display:flex;gap:11px;align-items:center;margin-bottom:10px;">${renderAvatar(dogs[0])}<div style="min-width:0;flex:1;"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><strong>${escapeHtml(getBookingDogNames(b))}</strong>${overdue?`<span class="badge badge-cancelado">Salida atrasada</span>`:(leavesToday?`<span class="badge badge-pendiente">Sale hoy</span>`:`<span class="badge badge-ingresado">Alojado (${dogs.length})</span>`)}</div><div class="muted">${escapeHtml(cli?.name||'')} · <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'')}</a></div></div></div><div style="font-size:.84rem;display:flex;flex-direction:column;gap:4px;margin-bottom:11px;"><div><strong>Ingreso:</strong> ${formatDisplayDate(b.checkInDate)} (${b.actualCheckIn?b.actualCheckIn.split(' ')[1]:b.checkInTime})</div><div><strong>Salida prevista:</strong> ${formatDisplayDate(b.checkOutDate)} (${b.checkOutTime})</div>${renderBookingCostBreakdown(b)}${dogs.some(d=>d.vetInfo)?`<div style="background:var(--amber-soft);padding:6px 8px;border-radius:8px;font-size:.79rem;">⚕️ ${escapeHtml(dogs.map(d=>d.vetInfo?`${d.name}: ${d.vetInfo}`:'').filter(Boolean).join(' | '))}</div>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="quickCheckOut('${b.id}')">✓ Salida real</button>${b.balanceDue>0?`<button class="btn btn-sage btn-sm" onclick="openQuickPaymentModal('${b.id}')">💳 Cobrar</button>`:''}<button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Editar</button></div></div>`;}).join('')}</div>`}
+          ${alojados.length===0?`<div class="empty-state">No hay perros alojados en este momento.</div>`:`<div class="grid-3">${alojados.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b),overdue=b.checkOutDate<today,leavesToday=b.checkOutDate===today;return `<div class="card" style="padding:15px;border-color:${overdue?'var(--danger)':(leavesToday?'var(--amber)':'var(--border)')};"><div style="display:flex;gap:11px;align-items:center;margin-bottom:10px;">${renderAvatar(dogs[0])}<div style="min-width:0;flex:1;"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><strong>${escapeHtml(getBookingDogNames(b))}</strong>${overdue?`<span class="badge badge-cancelado">Salida atrasada</span>`:(leavesToday?`<span class="badge badge-pendiente">Sale hoy</span>`:`<span class="badge badge-ingresado">Alojado (${dogs.length})</span>`)}</div><div class="muted">${escapeHtml(cli?.name||'')} · <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'')}</a></div></div></div><div style="font-size:.84rem;display:flex;flex-direction:column;gap:4px;margin-bottom:11px;"><div><strong>Ingreso:</strong> ${formatDisplayDate(b.checkInDate)} (${b.actualCheckIn?b.actualCheckIn.split(' ')[1]:b.checkInTime})</div><div><strong>Salida prevista:</strong> ${formatDisplayDate(b.checkOutDate)} (${b.checkOutTime})</div>${renderBookingCostBreakdown(b)}${dogs.some(d=>d.vetInfo)?`<div style="background:var(--amber-soft);padding:6px 8px;border-radius:8px;font-size:.79rem;">⚕️ ${escapeHtml(dogs.map(d=>d.vetInfo?`${d.name}: ${d.vetInfo}`:'').filter(Boolean).join(' | '))}</div>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="quickCheckOut('${b.id}')">✓ Salida real</button>${b.balanceDue>0?`<button class="btn btn-sage btn-sm" onclick="openQuickPaymentModal('${b.id}')">💳 Cobrar</button>`:''}
+          <button class="btn btn-wa btn-sm" onclick="sendQuickWhatsApp('${escapeHtml(cli?.phone||'')}','¡Hola ${escapeHtml(cli?.name||'')}! Te contamos desde Mi mejor amigo que ${escapeHtml(getBookingDogNames(b))} está pasando un día genial 🐾💚')">📲</button>
+          <button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Editar</button></div></div>`;}).join('')}</div>`}
         </div>
         <div class="card"><div class="card-header"><div class="card-title">📥 Ingresos programados para hoy (${ingresosHoy.length})</div></div>${ingresosHoy.length===0?`<div class="empty-state">No hay ingresos pendientes de registrar para hoy.</div>`:`<div class="list-stack">${ingresosHoy.map(b=>{const cli=getClient(b.clientId),dogs=getBookingDogs(b);return `<div class="list-row"><div class="list-row-left">${renderAvatar(dogs[0],'avatar-sm')}<div style="flex:1;"><strong>${escapeHtml(getBookingDogNames(b))}</strong> <span class="badge ${bookingBadgeClass(b.status)}">${b.status}</span><div class="muted">${escapeHtml(cli?.name||'')} · Hora: ${b.checkInTime}</div>${renderBookingCostBreakdown(b)}</div></div><div style="display:flex;gap:8px;"><button class="btn btn-sage btn-sm" onclick="quickCheckIn('${b.id}')">✓ Registrar ingreso real</button><button class="btn btn-secondary btn-sm" onclick="openBookingModal('${b.id}')">Editar</button></div></div>`;}).join('')}</div>`}</div>
       `;
@@ -1389,6 +1531,7 @@
                       <select class="input" style="width:auto;padding:6px 8px;font-size:.82rem;" onchange="updateRouteStopStatus(${idx}, this.value)">
                         ${STOP_STATUSES.map(s=>`<option value="${s}" ${st.status===s?'selected':''}>${s}</option>`).join('')}
                       </select>
+                      <button class="btn btn-wa btn-sm" onclick="sendQuickWhatsApp('${escapeHtml(st.phone)}','¡Hola ${escapeHtml(st.clientName)}! Somos de Mi mejor amigo 🐾. ${st.type==='pickup'?'Ya estamos en camino a buscar':'Ya salimos a llevar de regreso'} a ${escapeHtml(st.dogNames)}${st.eta?' (llegada aprox. '+st.eta+' hs)':''}.')">📲 Avisar</button>
                       ${st.status!=='Completado' ? `<button class="btn btn-sage btn-sm" onclick="completeRouteStop(${idx})">✓ Marcar como completado</button>` : ''}
                     </div>
                   </div>
@@ -1729,6 +1872,18 @@
                 <div class="form-group full"><label>Costo traslado de VUELTA ($)</label><input id="setDefaultDropoff" class="input" type="number" min="0" step="50" required value="${Number(appState.settings.defaultDropoffCost||5000)}" /></div>
                 <div class="form-group full"><label>📸 Link de Instagram (se mostrará en la web pública)</label><input id="setInstagramUrl" class="input" type="text" value="${escapeHtml(appState.settings.instagramUrl||'')}" placeholder="https://www.instagram.com/tu_guarderia/" /></div>
                 <div class="form-group full"><label>📍 Link de Google (Maps / Reseñas / Perfil)</label><input id="setGoogleUrl" class="input" type="text" value="${escapeHtml(appState.settings.googleUrl||'')}" placeholder="https://g.page/r/..." /></div>
+                <div class="form-group"><label>🚦 Cupo máximo de perros por día</label><input id="setMaxCapacity" class="input" type="number" min="1" required value="${Number(appState.settings.maxDailyCapacity||15)}" /></div>
+                <div class="form-group"><label>🌙 Planificación nocturna (20:00 hs)</label><button id="toggleAutoPlanBtn" type="button" class="toggle-switch ${appState.settings.autoPlanNextDay?'on':'off'}" onclick="toggleAutoPlanRule()">${appState.settings.autoPlanNextDay?'✓ Activada':'✕ Desactivada'}</button></div>
+              </div>
+              <div class="form-group full" style="background:var(--surface-soft);padding:12px;border-radius:12px;">
+                <label>🚫 Bloquear fechas sin cupo (visibles en la calculadora pública)</label>
+                <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                  <input id="blockDateInput" class="input" type="date" style="width:auto;" />
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="addBlockedDate()">+ Bloquear fecha</button>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                  ${(appState.settings.blockedDates||[]).map(d=>`<span class="badge badge-cancelado" style="cursor:pointer;" onclick="removeBlockedDate('${d}')">${formatDisplayDate(d)} ✕</span>`).join('') || '<span class="muted" style="font-size:.78rem;">Sin fechas cerradas manualmente.</span>'}
+                </div>
               </div>
               <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Guardar configuración en Supabase</button>
             </form>
@@ -1848,7 +2003,33 @@
       renderPublicGallery(); renderCurrentView(); toast('Foto eliminada de la galería');
     }
 
-    async function toggleExtraDayRule() {
+    async function toggleExtraDayRule()
+    async function toggleAutoPlanRule() {
+      const next = !Boolean(appState.settings.autoPlanNextDay);
+      const updated = { ...appState.settings, autoPlanNextDay: next };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.autoPlanNextDay = next;
+      renderCurrentView(); toast(next ? 'Automatización nocturna ACTIVADA' : 'Automatización nocturna DESACTIVADA');
+    }
+
+    async function addBlockedDate() {
+      const d = $('blockDateInput')?.value; if (!d) return;
+      const list = [...new Set([...(appState.settings.blockedDates||[]), d])].sort();
+      const updated = { ...appState.settings, blockedDates: list };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha bloqueada');
+    }
+
+    async function removeBlockedDate(d) {
+      const list = (appState.settings.blockedDates||[]).filter(x => x !== d);
+      const updated = { ...appState.settings, blockedDates: list };
+      const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
+      if (error) { alert('Error: ' + error.message); return; }
+      appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha habilitada');
+    }
+    {
       const btn = $('toggleExtraDayBtn'); if (btn) btn.disabled = true;
       const nextVal = !Boolean(appState.settings.chargeExtraDayAfter24h);
       const updated = { ...appState.settings, chargeExtraDayAfter24h: nextVal };
@@ -1870,6 +2051,9 @@
         chargeExtraDayAfter24h: Boolean(appState.settings.chargeExtraDayAfter24h),
         instagramUrl: sanitizeExternalUrl($('setInstagramUrl').value),
         googleUrl: sanitizeExternalUrl($('setGoogleUrl').value)
+        , maxDailyCapacity: Math.max(1, Number($('setMaxCapacity').value) || 15),
+        blockedDates: appState.settings.blockedDates || [],
+        autoPlanNextDay: Boolean(appState.settings.autoPlanNextDay)
       };
       const { error } = await sb.from('app_settings').upsert(settingsToRow(updated));
       if (error) { alert('Error en Supabase: ' + error.message); return; }
