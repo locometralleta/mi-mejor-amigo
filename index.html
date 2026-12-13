@@ -7,6 +7,11 @@
   <meta name="description" content="Guardería canina Mi mejor amigo: estadía libre de jaulas, atención 100% personalizada, espacio seguro, cuidados veterinarios y traslado puerta a puerta. ¡Calcula tu estadía y reserva por WhatsApp!" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#C86D44" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Mi mejor amigo" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="es_UY" />
   <meta property="og:site_name" content="Mi mejor amigo | Guardería Canina" />
@@ -268,13 +273,13 @@
     .modal-body { padding:18px 20px; overflow-y:auto; }
     .modal-footer { padding:13px 20px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:flex-end; gap:10px; background:var(--bg); }
 
-.route-map { width:100%; height:380px; border-radius:14px; border:1px solid var(--border); z-index:1; }
+    .route-map { width:100%; height:380px; border-radius:14px; border:1px solid var(--border); z-index:1; }
     .route-timeline { display:flex; flex-direction:column; gap:10px; }
     .stop-card { border:1px solid var(--border); border-radius:13px; padding:13px; background:var(--surface); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; }
     .stop-card.done { background:#F5FAF7; border-color:#B7DFC7; }
     .stop-num { width:30px; height:30px; border-radius:50%; background:var(--primary); color:#fff; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
     .stop-card.done .stop-num { background:var(--sage); }
-    
+
     .toast-container { position:fixed; bottom:20px; right:20px; z-index:90; display:flex; flex-direction:column; gap:8px; }
     .toast { background:var(--text); color:#fff; padding:10px 15px; border-radius:10px; font-size:.86rem; font-weight:500; box-shadow:var(--shadow-md); animation:fadeUp .2s ease; }
     @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
@@ -398,6 +403,7 @@
             <form id="publicBookingForm" onsubmit="submitPublicWhatsAppBooking(event)" class="form-grid">
               <div class="form-group"><label for="pbOwner">Nombre del propietario *</label><input id="pbOwner" class="input" type="text" required placeholder="Ej. María Rodríguez" /></div>
               <div class="form-group"><label for="pbPhone">Teléfono *</label><input id="pbPhone" class="input" type="tel" required placeholder="Ej. 099 123 456" /></div>
+              <div class="form-group full"><label for="pbAddress">Dirección *</label><input id="pbAddress" class="input" type="text" required placeholder="Ej. Av. Giannattasio km 23, Solymar" /></div>
               <div class="form-group"><label for="pbPetName">Nombre de la mascota *</label><input id="pbPetName" class="input" type="text" required placeholder="Ej. Toby" /></div>
               <div class="form-group"><label for="pbBreed">Raza *</label><input id="pbBreed" class="input" type="text" required placeholder="Ej. Labrador / Mestizo" /></div>
               <div class="form-group"><label for="pbAge">Edad *</label><input id="pbAge" class="input" type="text" required placeholder="Ej. 3 años" /></div>
@@ -410,7 +416,7 @@
               <div class="form-group"><label class="checkbox-row"><input type="checkbox" id="pbNeedDropoff" onchange="syncPublicFormDates()" /><span>🏡 Necesito traslado de vuelta</span></label></div>
               <div class="form-group full"><label>Estimación según horarios</label><div id="pbEstimatePreview" class="input" style="background:var(--surface-soft); font-weight:700; color:var(--primary-dark);">—</div></div>
               <div id="pbAvailabilityAlert" class="form-group full hidden" style="padding:10px 12px;border-radius:10px;font-size:.85rem;font-weight:600;"></div>
-              <div class="form-group full"><label for="pbNotes">Observaciones</label><textarea id="pbNotes" placeholder="Dirección si necesitas traslado, alimento especial, medicación o cuidados..."></textarea></div>
+              <div class="form-group full"><label for="pbNotes">Observaciones</label><textarea id="pbNotes" placeholder="Alimento especial, medicación, indicaciones o detalles de entrega..."></textarea></div>
               <div class="form-group full"><button type="submit" class="btn btn-wa btn-lg" style="width:100%;">💬 Enviar solicitud por WhatsApp</button></div>
             </form>
             <div id="pbWaFallback" class="hidden" style="margin-top:12px; padding:12px; background:var(--sage-soft); border-radius:11px; font-size:.86rem;"></div>
@@ -468,7 +474,7 @@
 
     <footer class="pub-footer">
       <div class="pub-footer-inner">
-        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · Costa de Oro · Uruguay ·  WhatsApp: +598 97 462 055</div></div>
+        <div><strong style="font-size:1.1rem; color:#fff;">🐾 Mi mejor amigo | Guardería Canina</strong><div style="font-size:.85rem; color:#C8BFB4; margin-top:4px;">Atención personalizada · Espacios seguros · Costa de Oro · Uruguay · WhatsApp: +598 97 462 055</div></div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
           <span id="pubFooterSocials" style="display:inline-flex; gap:8px; flex-wrap:wrap;"></span>
           <a href="https://wa.me/59897462055?text=Hola!%20Quisiera%20hacer%20una%20consulta%20sobre%20la%20guarder%C3%ADa%20canina." target="_blank" rel="noopener" class="btn btn-wa btn-sm">💬 WhatsApp Directo</a>
@@ -641,7 +647,6 @@
     const bookingBadgeClass = (s) => ({ 'Reservado':'badge-reservado','Confirmado':'badge-confirmado','Ingresado a la guardería':'badge-ingresado','Finalizado':'badge-finalizado','Cancelado':'badge-cancelado' }[s] || 'badge-reservado');
     const transferBadgeClass = (s) => ({ 'Pendiente':'badge-pendiente','A coordinar':'badge-coordinar','En camino':'badge-camino','Realizado':'badge-realizado' }[s] || 'badge-pendiente');
     const paymentBadgeClass = (s) => ({ 'Pagado':'badge-pay-pagado','Pago parcial':'badge-pay-parcial','Pendiente':'badge-pay-pendiente' }[s] || 'badge-pay-pendiente');
-
 
     function sendQuickWhatsApp(rawPhone, text) {
       let d = String(rawPhone || '').replace(/\D/g, '');
@@ -844,7 +849,8 @@
       if (e.key === 'ArrowLeft') shiftLightbox(-1);
       if (e.key === 'ArrowRight') shiftLightbox(1);
     });
-const availCache = {};
+
+    const availCache = {};
     async function checkRangeAvailability(dFrom, dTo, petsCount = 1) {
       const blocked = Array.isArray(appState.settings.blockedDates) ? appState.settings.blockedDates : [];
       const maxCap = Math.max(1, Number(appState.settings.maxDailyCapacity) || 15);
@@ -884,6 +890,7 @@ const availCache = {};
       else if (res.msg.startsWith('🟡')) { el.style.background = 'var(--amber-soft)'; el.style.color = '#9A5513'; }
       else { el.style.background = 'var(--sage-soft)'; el.style.color = 'var(--sage)'; }
     }
+
     function updatePublicCalculator() {
       const inD = $('calcInDate').value || todayStr(), inT = $('calcInTime').value || '09:00';
       let outD = $('calcOutDate').value || inD; const outT = $('calcOutTime').value || '09:00';
@@ -950,12 +957,12 @@ const availCache = {};
       const fin = computeFinancials({ dogsCount:pets, days:dur.days, dailyRate:Number(appState.settings.defaultDailyRate || FALLBACK_DAILY_RATE), needsPickup:$('pbNeedPickup').checked, pickupCost:Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST), needsDropoff:$('pbNeedDropoff').checked, dropoffCost:Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST), discountPercent:0, amountPaid:0 });
       const trText = fin.transferTotal > 0 ? ` + Traslados ${money(fin.transferTotal)}` : '';
       $('pbEstimatePreview').textContent = `${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'} (${pets} ${pets===1?'perro':'perros'}${trText}) · Est. ${money(fin.finalTotal)}`;
-    refreshPublicAvailabilityUI(inEl.value, outEl.value, pets, 'pbAvailabilityAlert');
+      refreshPublicAvailabilityUI(inEl.value, outEl.value, pets, 'pbAvailabilityAlert');
     }
 
     function submitPublicWhatsAppBooking(e) {
       e.preventDefault();
-      const owner = $('pbOwner').value.trim(), phone = $('pbPhone').value.trim(), petName = $('pbPetName').value.trim(), breed = $('pbBreed').value.trim(), age = $('pbAge').value.trim();
+      const owner = $('pbOwner').value.trim(), phone = $('pbPhone').value.trim(), address = $('pbAddress').value.trim(), petName = $('pbPetName').value.trim(), breed = $('pbBreed').value.trim(), age = $('pbAge').value.trim();
       const petsCount = Math.max(1, Number($('pbPetsCount').value) || 1), checkIn = $('pbCheckIn').value, inTime = $('pbInTime').value || '09:00', checkOut = $('pbCheckOut').value, outTime = $('pbOutTime').value || '09:00';
       const needPickup = $('pbNeedPickup').checked, needDropoff = $('pbNeedDropoff').checked, notes = $('pbNotes').value.trim();
       const dur = calcStayHoursAndDays(checkIn, inTime, checkOut, outTime);
@@ -965,14 +972,16 @@ const availCache = {};
       const ruleNote = appState.settings.chargeExtraDayAfter24h ? ' (regla 24 hs)' : '';
       const msg = [
         `🐾 *Solicitud de Reserva — ${appState.settings.kennelName || 'Mi mejor amigo'}*`, '',
-        `👤 *Propietario:* ${owner}`, `📞 *Teléfono:* ${phone}`, `🐶 *Mascota:* ${petName} (Cant. perros: ${petsCount})`,
+        `👤 *Propietario:* ${owner}`, `📞 *Teléfono:* ${phone}`,
+        address ? `📍 *Dirección:* ${address}` : '',
+        `🐶 *Mascota:* ${petName} (Cant. perros: ${petsCount})`,
         `🏷️ *Raza:* ${breed}`, `🎂 *Edad:* ${age}`, `📅 *Ingreso:* ${formatDisplayDate(checkIn)} a las ${inTime} hs`,
         `📅 *Salida:* ${formatDisplayDate(checkOut)} a las ${outTime} hs`, `⏱️ *Duración:* ${dur.totalHours} hs → ${dur.days} ${dur.days===1?'día':'días'}${ruleNote}`,
         `🚐 *Traslados:* ${trasladosTxt}`, `💰 *Total estimado:* ${money(fin.finalTotal)}`, notes ? `📝 *Observaciones:* ${notes}` : ''
       ].filter(Boolean).join('\n');
       if (sb) {
         sb.from('pre_bookings').insert({
-          id: uid('pre'), owner_name: owner, phone, pet_name: petName, breed, age, pets_count: petsCount,
+          id: uid('pre'), owner_name: owner, phone, address, pet_name: petName, breed, age, pets_count: petsCount,
           check_in_date: checkIn, in_time: inTime, check_out_date: checkOut, out_time: outTime,
           need_pickup: needPickup, need_dropoff: needDropoff, estimated_days: dur.days, estimated_total: fin.finalTotal,
           notes, status: 'pendiente'
@@ -997,24 +1006,22 @@ const availCache = {};
       clients:[], dogs:[], bookings:[], gallery:[], reviews:[], vehicles:[], dailyRoutes:[], preBookings:[]
     };
 
-   const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'', kennelAddress:r?.kennel_address||'', kennelLat:r?.kennel_lat??null, kennelLng:r?.kennel_lng??null, autoPlanNextDay:Boolean(r?.auto_plan_next_day), maxDailyCapacity:Number(r?.max_daily_capacity??15), blockedDates:Array.isArray(r?.blocked_dates)?r.blocked_dates:[] });
+    const settingsFromRow = (r) => ({ kennelName:r?.kennel_name||'Mi mejor amigo', defaultDailyRate:Number(r?.default_daily_rate??FALLBACK_DAILY_RATE), defaultPickupCost:Number(r?.default_pickup_cost??FALLBACK_PICKUP_COST), defaultDropoffCost:Number(r?.default_dropoff_cost??FALLBACK_DROPOFF_COST), chargeExtraDayAfter24h:r?.charge_extra_day_after_24h!==undefined?Boolean(r.charge_extra_day_after_24h):true, instagramUrl:r?.instagram_url||'', googleUrl:r?.google_url||'', kennelAddress:r?.kennel_address||'', kennelLat:r?.kennel_lat??null, kennelLng:r?.kennel_lng??null, autoPlanNextDay:Boolean(r?.auto_plan_next_day), maxDailyCapacity:Number(r?.max_daily_capacity??15), blockedDates:Array.isArray(r?.blocked_dates)?r.blocked_dates:[] });
     const settingsToRow = (s) => ({ id:'main', kennel_name:s.kennelName||'Mi mejor amigo', default_daily_rate:Number(s.defaultDailyRate||0), default_pickup_cost:Number(s.defaultPickupCost||0), default_dropoff_cost:Number(s.defaultDropoffCost||0), charge_extra_day_after_24h:Boolean(s.chargeExtraDayAfter24h), instagram_url:s.instagramUrl||'', google_url:s.googleUrl||'', kennel_address:s.kennelAddress||'', kennel_lat:s.kennelLat??null, kennel_lng:s.kennelLng??null, auto_plan_next_day:Boolean(s.autoPlanNextDay), max_daily_capacity:Math.max(1,Number(s.maxDailyCapacity||15)), blocked_dates:Array.isArray(s.blockedDates)?s.blockedDates:[], updated_at:new Date().toISOString() });
-    
-    
+
     const galleryFromRow = (r) => ({ id:r.id, url:r.image_data, caption:r.caption||'Momentos en Mi mejor amigo', createdAt:r.created_at });
     const reviewFromRow = (r) => ({ id:r.id, authorName:r.author_name, petName:r.pet_name||'', rating:Number(r.rating||5), comment:r.comment, approved:r.approved!==false, createdAt:r.created_at });
-   
+
     const clientFromRow = (r) => ({ id:r.id, name:r.name, phone:r.phone, address:r.address||'', lat:r.lat??null, lng:r.lng??null, geocodeLabel:r.geocode_label||'', emergencyContact:r.emergency_contact||'', notes:r.notes||'', createdAt:r.created_at });
     const clientToRow = (c) => ({ id:c.id, name:c.name, phone:c.phone, address:c.address||'', lat:c.lat??null, lng:c.lng??null, geocode_label:c.geocodeLabel||'', emergency_contact:c.emergencyContact||'', notes:c.notes||'' });
 
-    
     const dogFromRow = (r) => ({ id:r.id, clientId:r.client_id, name:r.name, photo:r.photo||'', breed:r.breed||'', dob:r.dob||'', ageText:r.age_text||'', sex:r.sex||'Macho', vetInfo:r.vet_info||'', notes:r.notes||'', createdAt:r.created_at });
     const dogToRow = (d) => ({ id:d.id, client_id:d.clientId, name:d.name, photo:d.photo||'', breed:d.breed||'', dob:d.dob||'', age_text:d.ageText||'', sex:d.sex||'Macho', vet_info:d.vetInfo||'', notes:d.notes||'' });
     const bookingFromRow = (r) => ({ id:r.id, clientId:r.client_id, dogIds:Array.isArray(r.dog_ids)?r.dog_ids:[], checkInDate:r.check_in_date, checkInTime:r.check_in_time||'09:00', checkOutDate:r.check_out_date, checkOutTime:r.check_out_time||'09:00', days:Number(r.days||1), dailyRate:Number(r.daily_rate||0), stayTotal:Number(r.stay_total||0), transferTotal:Number(r.transfer_total||0), grossSubtotal:Number(r.gross_subtotal||0), discountPercent:Number(r.discount_percent||0), discountAmount:Number(r.discount_amount||0), finalTotal:Number(r.final_total||0), paymentStatus:r.payment_status||'Pendiente', amountPaid:Number(r.amount_paid||0), paymentDate:r.payment_date||'', paymentMethod:r.payment_method||'Efectivo', balanceDue:Number(r.balance_due||0), notes:r.notes||'', status:r.status||'Reservado', actualCheckIn:r.actual_check_in||'', actualCheckOut:r.actual_check_out||'', transfer:r.transfer||{} });
     const bookingToRow = (b) => ({ id:b.id, client_id:b.clientId, dog_ids:b.dogIds||[], check_in_date:b.checkInDate, check_in_time:b.checkInTime||'09:00', check_out_date:b.checkOutDate, check_out_time:b.checkOutTime||'09:00', days:Number(b.days||1), daily_rate:Number(b.dailyRate||0), stay_total:Number(b.stayTotal||0), transfer_total:Number(b.transferTotal||0), gross_subtotal:Number(b.grossSubtotal||0), discount_percent:Number(b.discountPercent||0), discount_amount:Number(b.discountAmount||0), final_total:Number(b.finalTotal||0), payment_status:b.paymentStatus||'Pendiente', amount_paid:Number(b.amountPaid||0), payment_date:b.paymentDate||'', payment_method:b.paymentMethod||'Efectivo', balance_due:Number(b.balanceDue||0), notes:b.notes||'', status:b.status||'Reservado', actual_check_in:b.actualCheckIn||'', actual_check_out:b.actualCheckOut||'', transfer:b.transfer||{} });
 
     async function loadAllFromSupabase() {
-     const [resSet, resCli, resDog, resBook, resGal, resRev, resVeh, resRoutes, resPre] = await Promise.all([
+      const [resSet, resCli, resDog, resBook, resGal, resRev, resVeh, resRoutes, resPre] = await Promise.all([
         sb.from('app_settings').select('*').eq('id','main').maybeSingle(),
         sb.from('clients').select('*').order('name'),
         sb.from('dogs').select('*').order('name'),
@@ -1139,8 +1146,8 @@ const availCache = {};
       else if (currentView==='guarderia') c.innerHTML = renderGuarderiaView();
       else if (currentView==='directorio') c.innerHTML = renderDirectoryView();
       else if (currentView==='traslados') c.innerHTML = renderTransfersView();
-        else if (currentView==='prereservas') c.innerHTML = renderPreBookingsView();
-        else if (currentView==='recorridos') { c.innerHTML = renderRoutesView(); setTimeout(initRouteLeafletMap, 40); }
+      else if (currentView==='prereservas') c.innerHTML = renderPreBookingsView();
+      else if (currentView==='recorridos') { c.innerHTML = renderRoutesView(); setTimeout(initRouteLeafletMap, 40); }
       else if (currentView==='facturacion') c.innerHTML = renderBillingView();
       else if (currentView==='reportes') c.innerHTML = renderReportsView();
       else if (currentView==='historial') c.innerHTML = renderHistoryView();
@@ -1166,7 +1173,8 @@ const availCache = {};
       pendingTransfers.sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
       return { currentlyInBookings, currentlyInDogsCount, nextCheckIns, nextCheckOuts, monthBilled, monthCollected, monthTransfers, unpaidBookings, totalPendingBalance, pendingTransfers };
     }
-function renderPreBookingsView() {
+
+    function renderPreBookingsView() {
       const pending = appState.preBookings.filter(p => p.status === 'pendiente');
       const others = appState.preBookings.filter(p => p.status !== 'pendiente');
       return `
@@ -1179,6 +1187,7 @@ function renderPreBookingsView() {
                   <div style="flex:1;min-width:240px;">
                     <strong>🐶 ${escapeHtml(p.pet_name)}</strong> (${escapeHtml(p.breed)} · ${escapeHtml(p.age)}) · <span class="badge badge-pendiente">${p.pets_count} ${p.pets_count===1?'perro':'perros'}</span>
                     <div class="muted">👤 ${escapeHtml(p.owner_name)} · 📞 <a href="tel:${escapeHtml(p.phone)}">${escapeHtml(p.phone)}</a></div>
+                    ${p.address ? `<div class="muted">📍 ${escapeHtml(p.address)}</div>` : ''}
                     <div class="muted">📅 ${formatDisplayDate(p.check_in_date)} (${p.in_time}) → ${formatDisplayDate(p.check_out_date)} (${p.out_time}) · ${p.estimated_days} d. · Est: <strong>${money(p.estimated_total)}</strong></div>
                     <div class="muted">🚐 Traslados: ${p.need_pickup?'Ida ':''}${p.need_dropoff?'Vuelta':''}${(!p.need_pickup&&!p.need_dropoff)?'No':''}</div>
                     ${p.notes ? `<div class="muted">📝 ${escapeHtml(p.notes)}</div>` : ''}
@@ -1200,9 +1209,14 @@ function renderPreBookingsView() {
     async function approvePreBooking(preId) {
       const p = appState.preBookings.find(x => x.id === preId); if (!p) return;
       toast('Creando cliente, perro y reserva...');
+      const preAddr = (p.address || '').trim();
       let cli = appState.clients.find(c => c.phone.replace(/\D/g,'') === p.phone.replace(/\D/g,''));
       if (!cli) {
-        cli = { id:uid('cli'), name:p.owner_name, phone:p.phone, address:'', lat:null, lng:null, geocodeLabel:'', emergencyContact:'', notes:'Creado desde pre-reserva web' };
+        cli = { id:uid('cli'), name:p.owner_name, phone:p.phone, address:preAddr, lat:null, lng:null, geocodeLabel:'', emergencyContact:'', notes:'Creado desde pre-reserva web' };
+        await sb.from('clients').upsert(clientToRow(cli));
+        upsertLocal(appState.clients, cli);
+      } else if (preAddr && preAddr !== (cli.address || '').trim()) {
+        cli = { ...cli, address: preAddr, lat: null, lng: null, geocodeLabel: '' };
         await sb.from('clients').upsert(clientToRow(cli));
         upsertLocal(appState.clients, cli);
       }
@@ -1216,13 +1230,14 @@ function renderPreBookingsView() {
       const pCost = p.need_pickup ? Number(appState.settings.defaultPickupCost || FALLBACK_PICKUP_COST) : 0;
       const dCost = p.need_dropoff ? Number(appState.settings.defaultDropoffCost || FALLBACK_DROPOFF_COST) : 0;
       const fin = computeFinancials({ dogsCount:1, days:p.estimated_days, dailyRate:rate, needsPickup:p.need_pickup, pickupCost:pCost, needsDropoff:p.need_dropoff, dropoffCost:dCost, discountPercent:0, amountPaid:0 });
+      const finalAddr = preAddr || cli.address || '';
       const resPayload = {
         id:uid('res'), clientId:cli.id, dogIds:[dog.id],
         checkInDate:p.check_in_date, checkInTime:p.in_time, checkOutDate:p.check_out_date, checkOutTime:p.out_time,
         days:p.estimated_days, dailyRate:rate, stayTotal:fin.stayTotal, transferTotal:fin.transferTotal, grossSubtotal:fin.grossSubtotal,
         discountPercent:0, discountAmount:0, finalTotal:fin.finalTotal, paymentStatus:'Pendiente', amountPaid:0, paymentDate:'', paymentMethod:'Efectivo', balanceDue:fin.finalTotal,
         notes:p.notes||'', status:'Confirmado', actualCheckIn:'', actualCheckOut:'',
-        transfer:{ needsPickup:p.need_pickup, pickupCost:pCost, pickupAddress:cli.address||'', pickupTime:p.in_time, pickupWindowMin:p.in_time, pickupWindowMax:p.in_time, pickupServiceMin:10, pickupNotes:'', pickupStatus:'Pendiente', pickupActualTime:'', needsDropoff:p.need_dropoff, dropoffCost:dCost, dropoffAddress:cli.address||'', dropoffTime:p.out_time, dropoffWindowMin:p.out_time, dropoffWindowMax:p.out_time, dropoffServiceMin:10, dropoffNotes:'', dropoffStatus:'Pendiente', dropoffActualTime:'' }
+        transfer:{ needsPickup:p.need_pickup, pickupCost:pCost, pickupAddress:finalAddr, pickupTime:p.in_time, pickupWindowMin:p.in_time, pickupWindowMax:p.in_time, pickupServiceMin:10, pickupNotes:'', pickupStatus:'Pendiente', pickupActualTime:'', needsDropoff:p.need_dropoff, dropoffCost:dCost, dropoffAddress:finalAddr, dropoffTime:p.out_time, dropoffWindowMin:p.out_time, dropoffWindowMax:p.out_time, dropoffServiceMin:10, dropoffNotes:'', dropoffStatus:'Pendiente', dropoffActualTime:'' }
       };
       await sb.from('bookings').upsert(bookingToRow(resPayload));
       upsertLocal(appState.bookings, resPayload);
@@ -1238,6 +1253,7 @@ function renderPreBookingsView() {
       const p = appState.preBookings.find(x => x.id === preId); if (p) p.status = 'descartada';
       renderCurrentView(); toast('Solicitud descartada');
     }
+
     function renderDashboardView() {
       const m = getDashboardMetrics(), today = todayStr();
       return `
@@ -1343,7 +1359,7 @@ function renderPreBookingsView() {
       if (dogs.length === 0) return `<div class="empty-state">No se encontraron perros con ese criterio.</div>`;
       return `<div class="grid-3">${dogs.map(dog=>{const cli=getClient(dog.clientId),cnt=getDogsByClient(dog.clientId).length;return `<div class="card" style="display:flex;flex-direction:column;gap:10px;"><div style="display:flex;gap:11px;align-items:center;">${renderAvatar(dog)}<div><strong style="font-size:1.03rem;">${escapeHtml(dog.name)}</strong><div class="muted">${escapeHtml(dog.breed||'Raza s/d')} · ${escapeHtml(dog.sex||'')}</div><div class="muted" style="font-size:.78rem;">${dog.ageText?escapeHtml(dog.ageText):calcAgeLabel(dog.dob)}</div></div></div><div style="font-size:.85rem;border-top:1px solid var(--border);padding-top:8px;"><div><strong>Propietario:</strong> ${escapeHtml(cli?.name||'—')} <span class="badge badge-reservado">${cnt} ${cnt===1?'perro':'perros'}</span></div><div><strong>Tel:</strong> <a href="tel:${escapeHtml(cli?.phone||'')}">${escapeHtml(cli?.phone||'—')}</a></div></div><div style="display:flex;gap:8px;margin-top:auto;"><button class="btn btn-primary btn-sm" style="flex:1;" onclick="openDogProfile('${dog.id}')">Ver ficha</button><button class="btn btn-secondary btn-sm" onclick="openDogModal('${dog.id}')">Editar</button></div></div>`;}).join('')}</div>`;
     }
-/* ============================================================
+    /* ============================================================
        MÓDULO: RECORRIDOS DIARIOS (VROOM + LEAFLET + GOOGLE MAPS)
     ============================================================ */
     let routeDateFilter = todayStr();
@@ -1361,7 +1377,17 @@ function renderPreBookingsView() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload)
       });
-      return await res.json();
+      const raw = await res.text();
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error(`El servidor (/api/routes) devolvió HTML en lugar de JSON (HTTP ${res.status}).`);
+      }
+      if (!res.ok) {
+        throw new Error(data.message || `Error HTTP ${res.status} en /api/routes`);
+      }
+      return data;
     }
 
     async function geocodeInputAddress(addrId, latId, lngId, lblId) {
@@ -1371,14 +1397,14 @@ function renderPreBookingsView() {
       try {
         const res = await callRoutesApi({ action:'geocode', query:q, focusLat:appState.settings.kennelLat, focusLng:appState.settings.kennelLng });
         if (!res.ok) { alert(res.message); return; }
-        if (!res.candidates?.length) { alert('No se encontraron resultados para esa dirección. Prueba agregar localidad/ciudad.'); return; }
+        if (!res.candidates?.length) { alert('No se encontraron resultados para esa dirección. Prueba agregar localidad/ciudad (ej. Montevideo).'); return; }
         const best = res.candidates[0];
         $(latId).value = best.lat.toFixed(6);
         $(lngId).value = best.lng.toFixed(6);
         if (lblId && $(lblId)) $(lblId).value = best.label;
         toast('Ubicación encontrada: ' + best.label);
       } catch (e) {
-        alert('No se pudo conectar con /.netlify/functions/routes-api (disponible al publicar en Netlify con HEIGIT_API_KEY).');
+        alert('Error al ubicar dirección: ' + (e.message || e));
       }
     }
 
@@ -1681,7 +1707,7 @@ function renderPreBookingsView() {
       const valid = stops.filter(s => s.lat && s.lng && s.status !== 'Cancelado');
       if (!valid.length || !veh.start_lat) return '';
       const depot = `${veh.start_lat},${veh.start_lng}`;
-      const chunkSize = 8; // Google Maps admite hasta ~9 waypoints intermedios en móviles
+      const chunkSize = 8;
       const chunks = [];
       for (let i = 0; i < valid.length; i += chunkSize) chunks.push(valid.slice(i, i + chunkSize));
       return chunks.map((ch, idx) => {
@@ -1772,6 +1798,7 @@ function renderPreBookingsView() {
         </div>
       `;
     }
+
     function renderTransfersView() {
       const sel = transferDateFilter, pickups = [], dropoffs = [], upcoming = [];
       appState.bookings.forEach(b => {
@@ -2040,9 +2067,6 @@ function renderPreBookingsView() {
       if (error) { alert('Error: ' + error.message); return; }
       appState.settings.blockedDates = list; updatePublicCalculator(); renderCurrentView(); toast('Fecha habilitada');
     }
-    
-
-   
 
     async function saveSettingsForm(e) {
       e.preventDefault();
@@ -2053,8 +2077,8 @@ function renderPreBookingsView() {
         defaultDropoffCost: Number($('setDefaultDropoff').value) || 0,
         chargeExtraDayAfter24h: Boolean(appState.settings.chargeExtraDayAfter24h),
         instagramUrl: sanitizeExternalUrl($('setInstagramUrl').value),
-        googleUrl: sanitizeExternalUrl($('setGoogleUrl').value)
-        , maxDailyCapacity: Math.max(1, Number($('setMaxCapacity').value) || 15),
+        googleUrl: sanitizeExternalUrl($('setGoogleUrl').value),
+        maxDailyCapacity: Math.max(1, Number($('setMaxCapacity').value) || 15),
         blockedDates: appState.settings.blockedDates || [],
         autoPlanNextDay: Boolean(appState.settings.autoPlanNextDay)
       };
@@ -2138,9 +2162,7 @@ function renderPreBookingsView() {
 
     function openClientModal(clientId = null) {
       const cli = clientId ? getClient(clientId) : null;
-      showModal(`<div class="modal" style="max-width:540px;"><div class="modal-header"><h3>${cli?`Editar cliente: ${escapeHtml(cli.name)}`:'Nuevo cliente (propietario)'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveClientForm(event,'${cli?cli.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body"><div class="form-grid"><div class="form-group full"><label>Nombre y apellido *</label><input id="cName" class="input" required value="${escapeHtml(cli?.name||'')}" /></div><div class="form-group"><label>Teléfono *</label><input id="cPhone" class="input" required value="${escapeHtml(cli?.phone||'')}" /></div><div class="form-group"><label>Dirección</label><div style="display:flex;gap:6px;"><input id="cAddress" class="input" value="${escapeHtml(cli?.address||'')}" /><button type="button" class="btn btn-secondary btn-sm" onclick="geocodeInputAddress('cAddress','cLat','cLng','cGeoLbl')">📍 Ubicar</button></div></div>
-                <div class="form-group"><label>Latitud (Mapa)</label><input id="cLat" class="input" type="number" step="any" value="${cli?.lat??''}" placeholder="-34.77..." /></div>
-                <div class="form-group"><label>Longitud (Mapa)</label><input id="cLng" class="input" type="number" step="any" value="${cli?.lng??''}" placeholder="-55.84..." /><input id="cGeoLbl" type="hidden" value="${escapeHtml(cli?.geocodeLabel||'')}" /></div><div class="form-group full"><label>Contacto de emergencia</label><input id="cEmergency" class="input" value="${escapeHtml(cli?.emergencyContact||'')}" /></div><div class="form-group full"><label>Observaciones</label><textarea id="cNotes">${escapeHtml(cli?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${cli?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteClient('${cli.id}')">Eliminar cliente</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cliente</button></div></div></form></div>`);
+      showModal(`<div class="modal" style="max-width:540px;"><div class="modal-header"><h3>${cli?`Editar cliente: ${escapeHtml(cli.name)}`:'Nuevo cliente (propietario)'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveClientForm(event,'${cli?cli.id:''}')" style="display:flex;flex-direction:column;overflow:hidden;"><div class="modal-body"><div class="form-grid"><div class="form-group full"><label>Nombre y apellido *</label><input id="cName" class="input" required value="${escapeHtml(cli?.name||'')}" /></div><div class="form-group"><label>Teléfono *</label><input id="cPhone" class="input" required value="${escapeHtml(cli?.phone||'')}" /></div><div class="form-group"><label>Dirección</label><div style="display:flex;gap:6px;"><input id="cAddress" class="input" value="${escapeHtml(cli?.address||'')}" /><button type="button" class="btn btn-secondary btn-sm" onclick="geocodeInputAddress('cAddress','cLat','cLng','cGeoLbl')">📍 Ubicar</button></div></div><div class="form-group"><label>Latitud (Mapa)</label><input id="cLat" class="input" type="number" step="any" value="${cli?.lat??''}" placeholder="-34.77..." /></div><div class="form-group"><label>Longitud (Mapa)</label><input id="cLng" class="input" type="number" step="any" value="${cli?.lng??''}" placeholder="-55.84..." /><input id="cGeoLbl" type="hidden" value="${escapeHtml(cli?.geocodeLabel||'')}" /></div><div class="form-group full"><label>Contacto de emergencia</label><input id="cEmergency" class="input" value="${escapeHtml(cli?.emergencyContact||'')}" /></div><div class="form-group full"><label>Observaciones</label><textarea id="cNotes">${escapeHtml(cli?.notes||'')}</textarea></div></div></div><div class="modal-footer" style="justify-content:space-between;"><div>${cli?`<button type="button" class="btn btn-danger btn-sm" onclick="deleteClient('${cli.id}')">Eliminar cliente</button>`:''}</div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-primary">Guardar cliente</button></div></div></form></div>`);
     }
 
     async function saveClientForm(e, clientId) {
@@ -2183,7 +2205,7 @@ function renderPreBookingsView() {
       if (clientId === 'NEW') {
         const cn = $('fNewCliName').value.trim(), cp = $('fNewCliPhone').value.trim();
         if (!cn || !cp) { btn.disabled = false; alert('Completa nombre y teléfono del propietario.'); return; }
-        const nc = { id:uid('cli'), name:cn, phone:cp, address:$('fNewCliAddress').value.trim(), emergencyContact:'', notes:'' };
+        const nc = { id:uid('cli'), name:cn, phone:cp, address:$('fNewCliAddress').value.trim(), lat:null, lng:null, geocodeLabel:'', emergencyContact:'', notes:'' };
         const { error:ce } = await sb.from('clients').upsert(clientToRow(nc));
         if (ce) { btn.disabled = false; alert('Error: '+ce.message); return; }
         upsertLocal(appState.clients, nc); clientId = nc.id;
@@ -2215,6 +2237,7 @@ function renderPreBookingsView() {
       const rate = b?b.dailyRate:Number(appState.settings.defaultDailyRate||FALLBACK_DAILY_RATE), disc = b?Number(b.discountPercent||0):0;
       activeBookingDiscountMode = [0,5,10,15,20].includes(disc) ? disc : 'custom';
       const t = b?.transfer||{}, pCost = t.needsPickup?Number(t.pickupCost??appState.settings.defaultPickupCost):Number(appState.settings.defaultPickupCost||FALLBACK_PICKUP_COST), dCost = t.needsDropoff?Number(t.dropoffCost??appState.settings.defaultDropoffCost):Number(appState.settings.defaultDropoffCost||FALLBACK_DROPOFF_COST);
+      const initialAddr = getClient(selCli)?.address || t.pickupAddress || t.dropoffAddress || '';
 
       showModal(`
         <div class="modal"><div class="modal-header"><h3>${b?'Ficha y edición de reserva':'Nueva reserva'}</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div>
@@ -2222,6 +2245,7 @@ function renderPreBookingsView() {
           <div class="modal-body">
             <div class="form-grid">
               <div class="form-group full"><label>Cliente *</label><select id="bClientId" class="input" required onchange="onBookingClientChange()">${appState.clients.map(c=>`<option value="${c.id}" ${selCli===c.id?'selected':''}>${escapeHtml(c.name)} — ${escapeHtml(c.phone)} (${getDogsByClient(c.id).length})</option>`).join('')}</select></div>
+              <div class="form-group full"><label for="bClientAddress">Dirección del cliente (se guarda automáticamente en su ficha)</label><input id="bClientAddress" class="input" type="text" value="${escapeHtml(initialAddr)}" placeholder="Calle, número y barrio/ciudad..." oninput="syncBookingAddressToTransfers(this.value)" /></div>
               <div class="form-group full"><label>Perros incluidos *</label><div id="bDogsCheckboxes" style="display:flex;flex-wrap:wrap;gap:8px;">${renderBookingDogCheckboxes(selCli,selDogs)}</div></div>
               <div class="form-group"><label>Fecha de ingreso *</label><input id="bInDate" class="input" type="date" required value="${inDate}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Hora de ingreso</label><input id="bInTime" class="input" type="time" value="${inTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
@@ -2229,16 +2253,16 @@ function renderPreBookingsView() {
               <div class="form-group"><label>Hora de salida</label><input id="bOutTime" class="input" type="time" value="${outTime}" onchange="recalcBookingDaysAndFinancials()"/></div>
               <div class="form-group"><label>Días (${appState.settings.chargeExtraDayAfter24h?'regla 24 hs':'por fechas'})</label><input id="bDays" class="input" type="number" min="1" value="${days}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Estado de reserva</label><select id="bStatus" class="input">${BOOKING_STATUSES.map(st=>`<option value="${st}" ${(b?.status||'Reservado')===st?'selected':''}>${st}</option>`).join('')}</select></div>
-              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="50" value="${rate}" oninput="recalcBookingFinancials()"/></div>
+              <div class="form-group"><label>Valor diario por perro ($)</label><input id="bDailyRate" class="input" type="number" min="0" step="100" value="${rate}" oninput="recalcBookingFinancials()"/></div>
               <div class="form-group"><label>Descuento (%)</label><div class="discount-pills">${[0,5,10,15,20].map(p=>`<button type="button" class="disc-btn ${activeBookingDiscountMode===p?'active':''}" data-disc="${p}" onclick="selectDiscountPreset(${p})">${p}%</button>`).join('')}<button type="button" class="disc-btn ${activeBookingDiscountMode==='custom'?'active':''}" data-disc="custom" onclick="selectDiscountPreset('custom')">Personalizado</button></div><input id="bCustomDiscount" class="input ${activeBookingDiscountMode==='custom'?'':'hidden'}" style="margin-top:6px;" type="number" min="0" max="100" step="0.5" value="${disc}" oninput="recalcBookingFinancials()"/></div>
             </div>
             <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
             <h4 style="font-size:.96rem;margin-bottom:10px;">🚐 Gestión y costo de traslados</h4>
             <div class="form-grid" style="margin-bottom:12px;">
               <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de ida?</span><select id="tNeedsPickup" class="input" style="width:110px;" onchange="onToggleTransferSelect('pickup')"><option value="no" ${!t.needsPickup?'selected':''}>No</option><option value="si" ${t.needsPickup?'selected':''}>Sí</option></select></div></div>
-              <div id="pickupBox" class="form-group full ${t.needsPickup?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado ida ($)</label><input id="tPickupCost" class="input" type="number" min="0" step="50" value="${pCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tPickupTime" class="input" type="time" value="${t.pickupTime||'08:30'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tPickupMin" class="input" type="time" value="${t.pickupWindowMin||t.pickupTime||'08:00'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tPickupMax" class="input" type="time" value="${t.pickupWindowMax||'09:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tPickupSvc" class="input" type="number" min="1" value="${t.pickupServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tPickupStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.pickupStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección recogida</label><input id="tPickupAddress" class="input" value="${escapeHtml(t.pickupAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group full"><label>Observaciones del traslado ida</label><input id="tPickupNotes" class="input" value="${escapeHtml(t.pickupNotes||'')}" placeholder="Portón, timbre, perro nervioso..."/></div></div></div>
+              <div id="pickupBox" class="form-group full ${t.needsPickup?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado ida ($)</label><input id="tPickupCost" class="input" type="number" min="0" step="100" value="${pCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tPickupTime" class="input" type="time" value="${t.pickupTime||'08:30'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tPickupMin" class="input" type="time" value="${t.pickupWindowMin||t.pickupTime||'08:00'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tPickupMax" class="input" type="time" value="${t.pickupWindowMax||'09:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tPickupSvc" class="input" type="number" min="1" value="${t.pickupServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tPickupStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.pickupStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección recogida</label><input id="tPickupAddress" class="input" value="${escapeHtml(t.pickupAddress||initialAddr)}"/></div><div class="form-group full"><label>Observaciones del traslado ida</label><input id="tPickupNotes" class="input" value="${escapeHtml(t.pickupNotes||'')}" placeholder="Portón, timbre, perro nervioso..."/></div></div></div>
               <div class="form-group full"><div class="yesno-row"><span>¿Requiere traslado de vuelta?</span><select id="tNeedsDropoff" class="input" style="width:110px;" onchange="onToggleTransferSelect('dropoff')"><option value="no" ${!t.needsDropoff?'selected':''}>No</option><option value="si" ${t.needsDropoff?'selected':''}>Sí</option></select></div></div>
-              <div id="dropoffBox" class="form-group full ${t.needsDropoff?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado vuelta ($)</label><input id="tDropoffCost" class="input" type="number" min="0" step="50" value="${dCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tDropoffTime" class="input" type="time" value="${t.dropoffTime||'18:00'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tDropoffMin" class="input" type="time" value="${t.dropoffWindowMin||t.dropoffTime||'17:30'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tDropoffMax" class="input" type="time" value="${t.dropoffWindowMax||'19:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tDropoffSvc" class="input" type="number" min="1" value="${t.dropoffServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tDropoffStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.dropoffStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección entrega</label><input id="tDropoffAddress" class="input" value="${escapeHtml(t.dropoffAddress||getClient(selCli)?.address||'')}"/></div><div class="form-group full"><label>Observaciones del traslado vuelta</label><input id="tDropoffNotes" class="input" value="${escapeHtml(t.dropoffNotes||'')}" placeholder="Avisar 10 min antes..."/></div></div></div>
+              <div id="dropoffBox" class="form-group full ${t.needsDropoff?'':'hidden'}" style="background:var(--surface-soft);padding:11px;border-radius:11px;"><div class="form-grid"><div class="form-group"><label>Costo traslado vuelta ($)</label><input id="tDropoffCost" class="input" type="number" min="0" step="100" value="${dCost}" oninput="recalcBookingFinancials()"/></div><div class="form-group"><label>Hora preferida</label><input id="tDropoffTime" class="input" type="time" value="${t.dropoffTime||'18:00'}"/></div><div class="form-group"><label>Ventana mínima</label><input id="tDropoffMin" class="input" type="time" value="${t.dropoffWindowMin||t.dropoffTime||'17:30'}"/></div><div class="form-group"><label>Ventana máxima</label><input id="tDropoffMax" class="input" type="time" value="${t.dropoffWindowMax||'19:00'}"/></div><div class="form-group"><label>Minutos de parada</label><input id="tDropoffSvc" class="input" type="number" min="1" value="${t.dropoffServiceMin||10}"/></div><div class="form-group"><label>Estado</label><select id="tDropoffStatus" class="input">${TRANSFER_STATUSES.map(st=>`<option value="${st}" ${(t.dropoffStatus||'Pendiente')===st?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group full"><label>Dirección entrega</label><input id="tDropoffAddress" class="input" value="${escapeHtml(t.dropoffAddress||initialAddr)}"/></div><div class="form-group full"><label>Observaciones del traslado vuelta</label><input id="tDropoffNotes" class="input" value="${escapeHtml(t.dropoffNotes||'')}" placeholder="Avisar 10 min antes..."/></div></div></div>
             </div>
             <hr style="border:none;border-top:1px solid var(--border);margin:15px 0;"/>
             <h4 style="font-size:.96rem;margin-bottom:10px;">💰 Costos y pagos</h4>
@@ -2257,11 +2281,25 @@ function renderPreBookingsView() {
       recalcBookingFinancials();
     }
 
+    function syncBookingAddressToTransfers(val) {
+      if ($('tPickupAddress')) $('tPickupAddress').value = val;
+      if ($('tDropoffAddress')) $('tDropoffAddress').value = val;
+    }
+
     function renderBookingDogCheckboxes(clientId, sel = []) {
       const dogs = getDogsByClient(clientId); if (!dogs.length) return `<span class="muted">Sin perros asociados.</span>`;
       return dogs.map(d=>`<label class="checkbox-row" style="flex:1;min-width:150px;"><input type="checkbox" class="b-dog-chk" value="${d.id}" ${sel.includes(d.id)?'checked':''} onchange="recalcBookingFinancials()"/><span>🐾 ${escapeHtml(d.name)}</span></label>`).join('');
     }
-    function onBookingClientChange() { const id=$('bClientId').value, dogs=getDogsByClient(id), cli=getClient(id); $('bDogsCheckboxes').innerHTML=renderBookingDogCheckboxes(id,dogs.map(d=>d.id)); if(cli){$('tPickupAddress').value=cli.address||'';$('tDropoffAddress').value=cli.address||'';} recalcBookingFinancials(); }
+    function onBookingClientChange() {
+      const id=$('bClientId').value, dogs=getDogsByClient(id), cli=getClient(id);
+      $('bDogsCheckboxes').innerHTML=renderBookingDogCheckboxes(id,dogs.map(d=>d.id));
+      if(cli){
+        if($('bClientAddress')) $('bClientAddress').value = cli.address||'';
+        if($('tPickupAddress')) $('tPickupAddress').value = cli.address||'';
+        if($('tDropoffAddress')) $('tDropoffAddress').value = cli.address||'';
+      }
+      recalcBookingFinancials();
+    }
     const getSelectedBookingDogIds = () => [...document.querySelectorAll('.b-dog-chk:checked')].map(el=>el.value);
     function onToggleTransferSelect(type) {
       if (type==='pickup') { const y=$('tNeedsPickup').value==='si'; $('pickupBox').classList.toggle('hidden',!y); if(y&&(!Number($('tPickupCost').value))) $('tPickupCost').value=Number(appState.settings.defaultPickupCost||FALLBACK_PICKUP_COST); }
@@ -2292,7 +2330,16 @@ function renderPreBookingsView() {
       if (!f.dogIds.length) { alert('Selecciona al menos un perro.'); return; }
       const inD = $('bInDate').value, outD = $('bOutDate').value; if (outD < inD) { alert('La fecha de salida no puede ser anterior al ingreso.'); return; }
       btn.disabled = true; const ex = bookingId ? appState.bookings.find(x=>x.id===bookingId) : null;
-      const payload = { id:bookingId||uid('res'), clientId:$('bClientId').value, dogIds:f.dogIds, checkInDate:inD, checkInTime:$('bInTime').value, checkOutDate:outD, checkOutTime:$('bOutTime').value, days:Number($('bDays').value)||calcStayDays(inD,outD,$('bInTime').value,$('bOutTime').value), dailyRate:Number($('bDailyRate').value)||0, stayTotal:f.stayTotal, transferTotal:f.transferTotal, grossSubtotal:f.grossSubtotal, discountPercent:f.discPct, discountAmount:f.discountAmount, finalTotal:f.finalTotal, paymentStatus:$('bPayStatus').value, amountPaid:f.paid, paymentDate:$('bPayDate').value, paymentMethod:$('bPayMethod').value, balanceDue:f.balanceDue, notes:$('bNotes').value.trim(), status:$('bStatus').value, actualCheckIn:ex?.actualCheckIn||'', actualCheckOut:ex?.actualCheckOut||'', transfer:{ needsPickup:f.needsPickup, pickupCost:f.pickupCost, pickupAddress:$('tPickupAddress').value.trim(), pickupTime:$('tPickupTime').value, pickupWindowMin:$('tPickupMin').value, pickupWindowMax:$('tPickupMax').value, pickupServiceMin:Number($('tPickupSvc').value)||10, pickupNotes:$('tPickupNotes').value.trim(), pickupStatus:$('tPickupStatus').value, pickupActualTime:ex?.transfer?.pickupActualTime||'', needsDropoff:f.needsDropoff, dropoffCost:f.dropoffCost, dropoffAddress:$('tDropoffAddress').value.trim(), dropoffTime:$('tDropoffTime').value, dropoffWindowMin:$('tDropoffMin').value, dropoffWindowMax:$('tDropoffMax').value, dropoffServiceMin:Number($('tDropoffSvc').value)||10, dropoffNotes:$('tDropoffNotes').value.trim(), dropoffStatus:$('tDropoffStatus').value, dropoffActualTime:ex?.transfer?.dropoffActualTime||'' } };
+
+      const typedAddr = ($('bClientAddress')?.value || $('tPickupAddress')?.value || $('tDropoffAddress')?.value || '').trim();
+      const cliObj = getClient($('bClientId').value);
+      if (cliObj && typedAddr && typedAddr !== (cliObj.address || '').trim()) {
+        const updatedCli = { ...cliObj, address: typedAddr, lat: null, lng: null, geocodeLabel: '' };
+        const { error: cliErr } = await sb.from('clients').upsert(clientToRow(updatedCli));
+        if (!cliErr) upsertLocal(appState.clients, updatedCli);
+      }
+
+      const payload = { id:bookingId||uid('res'), clientId:$('bClientId').value, dogIds:f.dogIds, checkInDate:inD, checkInTime:$('bInTime').value, checkOutDate:outD, checkOutTime:$('bOutTime').value, days:Number($('bDays').value)||calcStayDays(inD,outD,$('bInTime').value,$('bOutTime').value), dailyRate:Number($('bDailyRate').value)||0, stayTotal:f.stayTotal, transferTotal:f.transferTotal, grossSubtotal:f.grossSubtotal, discountPercent:f.discPct, discountAmount:f.discountAmount, finalTotal:f.finalTotal, paymentStatus:$('bPayStatus').value, amountPaid:f.paid, paymentDate:$('bPayDate').value, paymentMethod:$('bPayMethod').value, balanceDue:f.balanceDue, notes:$('bNotes').value.trim(), status:$('bStatus').value, actualCheckIn:ex?.actualCheckIn||'', actualCheckOut:ex?.actualCheckOut||'', transfer:{ needsPickup:f.needsPickup, pickupCost:f.pickupCost, pickupAddress:$('tPickupAddress').value.trim()||typedAddr, pickupTime:$('tPickupTime').value, pickupWindowMin:$('tPickupMin').value, pickupWindowMax:$('tPickupMax').value, pickupServiceMin:Number($('tPickupSvc').value)||10, pickupNotes:$('tPickupNotes').value.trim(), pickupStatus:$('tPickupStatus').value, pickupActualTime:ex?.transfer?.pickupActualTime||'', needsDropoff:f.needsDropoff, dropoffCost:f.dropoffCost, dropoffAddress:$('tDropoffAddress').value.trim()||typedAddr, dropoffTime:$('tDropoffTime').value, dropoffWindowMin:$('tDropoffMin').value, dropoffWindowMax:$('tDropoffMax').value, dropoffServiceMin:Number($('tDropoffSvc').value)||10, dropoffNotes:$('tDropoffNotes').value.trim(), dropoffStatus:$('tDropoffStatus').value, dropoffActualTime:ex?.transfer?.dropoffActualTime||'' } };
       const { error } = await sb.from('bookings').upsert(bookingToRow(payload)); btn.disabled = false;
       if (error) { alert('Error guardando reserva: '+error.message); return; }
       upsertLocal(appState.bookings, payload); closeModal(); toast('Reserva guardada en Supabase'); renderCurrentView();
@@ -2301,7 +2348,7 @@ function renderPreBookingsView() {
 
     function openQuickPaymentModal(id) {
       const b = appState.bookings.find(x=>x.id===id); if (!b) return; const cli = getClient(b.clientId);
-      showModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3>💳 Registrar pago</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveQuickPayment(event,'${b.id}')"><div class="modal-body"><div class="summary-box" style="margin-bottom:14px;"><div><strong>${escapeHtml(cli?.name||'')}</strong> · ${escapeHtml(getBookingDogNames(b))}</div><div class="summary-row"><span>Total reserva:</span><strong>${money(b.finalTotal)}</strong></div><div class="summary-row"><span>Abonado:</span><span>${money(b.amountPaid)}</span></div><div class="summary-total"><span>Saldo pendiente:</span><span style="color:var(--danger);">${money(b.balanceDue)}</span></div></div><div class="form-grid"><div class="form-group full"><label>Nuevo monto total abonado ($)</label><div style="display:flex;gap:6px;"><input id="qpAmount" class="input" type="number" min="0" step="50" required value="${b.finalTotal}"/><button type="button" class="btn btn-sage btn-sm" onclick="$('qpAmount').value=${b.finalTotal};$('qpStatus').value='Pagado';">Saldo total</button></div></div><div class="form-group"><label>Estado</label><select id="qpStatus" class="input">${PAYMENT_STATUSES.map(st=>`<option value="${st}" ${st==='Pagado'?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group"><label>Fecha pago</label><input id="qpDate" class="input" type="date" required value="${b.paymentDate||todayStr()}"/></div><div class="form-group full"><label>Medio pago</label><select id="qpMethod" class="input">${PAYMENT_METHODS.map(pm=>`<option value="${pm}" ${b.paymentMethod===pm?'selected':''}>${pm}</option>`).join('')}</select></div></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-sage">Guardar pago</button></div></form></div>`);
+      showModal(`<div class="modal" style="max-width:460px;"><div class="modal-header"><h3>💳 Registrar pago</h3><button class="btn btn-secondary btn-icon" onclick="closeModal()">✕</button></div><form onsubmit="saveQuickPayment(event,'${b.id}')"><div class="modal-body"><div class="summary-box" style="margin-bottom:14px;"><div><strong>${escapeHtml(cli?.name||'')}</strong> · ${escapeHtml(getBookingDogNames(b))}</div><div class="summary-row"><span>Total reserva:</span><strong>${money(b.finalTotal)}</strong></div><div class="summary-row"><span>Abonado:</span><span>${money(b.amountPaid)}</span></div><div class="summary-total"><span>Saldo pendiente:</span><span style="color:var(--danger);">${money(b.balanceDue)}</span></div></div><div class="form-grid"><div class="form-group full"><label>Nuevo monto total abonado ($)</label><div style="display:flex;gap:6px;"><input id="qpAmount" class="input" type="number" min="0" step="100" required value="${b.finalTotal}"/><button type="button" class="btn btn-sage btn-sm" onclick="$('qpAmount').value=${b.finalTotal};$('qpStatus').value='Pagado';">Saldo total</button></div></div><div class="form-group"><label>Estado</label><select id="qpStatus" class="input">${PAYMENT_STATUSES.map(st=>`<option value="${st}" ${st==='Pagado'?'selected':''}>${st}</option>`).join('')}</select></div><div class="form-group"><label>Fecha pago</label><input id="qpDate" class="input" type="date" required value="${b.paymentDate||todayStr()}"/></div><div class="form-group full"><label>Medio pago</label><select id="qpMethod" class="input">${PAYMENT_METHODS.map(pm=>`<option value="${pm}" ${b.paymentMethod===pm?'selected':''}>${pm}</option>`).join('')}</select></div></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal()">Cancelar</button><button type="submit" class="btn btn-sage">Guardar pago</button></div></form></div>`);
     }
     async function saveQuickPayment(e, id) {
       e.preventDefault(); const b = appState.bookings.find(x=>x.id===id); if (!b) return;
@@ -2360,7 +2407,7 @@ function renderPreBookingsView() {
     }
 
     /* ============================================================
-       AUTH & BOOTSTRAP COMPLETO
+       AUTH, PWA & BOOTSTRAP COMPLETO
     ============================================================ */
     async function enterApp(user) {
       if (currentSessionUser && currentSessionUser.id === user.id && !$('appShell').classList.contains('hidden')) return;
@@ -2403,6 +2450,12 @@ function renderPreBookingsView() {
 
     $('mobileMenuBtn').addEventListener('click', () => { $('sidebar').classList.add('open'); $('drawerBackdrop').classList.add('show'); });
     $('drawerBackdrop').addEventListener('click', closeMobileDrawer);
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
 
     (async function init() {
       initPublicSite();
