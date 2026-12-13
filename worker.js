@@ -18,6 +18,18 @@ const secToHHMM = (sec) => {
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
+async function fetchJsonSafe(url, options = {}) {
+  const res = await fetch(url, options);
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    throw new Error(`Respuesta no válida del servicio de mapas (HTTP ${res.status}).`);
+  }
+  return { res, data };
+}
+
 async function handleRoutesApi(request, env) {
   try {
     const authHeader = request.headers.get('authorization') || '';
@@ -43,13 +55,18 @@ async function handleRoutesApi(request, env) {
     if (body.action === 'geocode') {
       const q = String(body.query || '').trim();
       if (!q) return json({ ok: false, message: 'Dirección vacía.' }, 400);
-      let url = `${HEIGIT_BASE}/geocode/search?api_key=${encodeURIComponent(apiKey)}&text=${encodeURIComponent(q)}&size=5`;
-      if (body.focusLat && body.focusLng) {
+
+      let url = `${HEIGIT_BASE}/pelias/v1/search?text=${encodeURIComponent(q)}&size=5`;
+      if (body.focusLat != null && body.focusLng != null && body.focusLat !== '' && body.focusLng !== '') {
         url += `&focus.point.lat=${Number(body.focusLat)}&focus.point.lon=${Number(body.focusLng)}`;
       }
-      const gRes = await fetch(url);
-      const gJson = await gRes.json();
-      if (!gRes.ok) return json({ ok: false, message: gJson.error?.message || 'Error geocodificando.' });
+
+      const { res: gRes, data: gJson } = await fetchJsonSafe(url, {
+        headers: { Authorization: apiKey }
+      });
+      if (!gRes.ok) {
+        return json({ ok: false, message: gJson.error?.message || gJson.error || `Error geocodificando (HTTP ${gRes.status}).` });
+      }
 
       const candidates = (gJson.features || []).map(f => ({
         lng: f.geometry.coordinates[0],
@@ -92,12 +109,11 @@ async function handleRoutesApi(request, env) {
         })
       };
 
-      const optRes = await fetch(`${HEIGIT_BASE}/optimization`, {
+      const { res: optRes, data: optJson } = await fetchJsonSafe(`${HEIGIT_BASE}/vroom/v0`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: apiKey },
         body: JSON.stringify(vroomPayload)
       });
-      const optJson = await optRes.json();
       if (!optRes.ok || optJson.code !== 0) {
         return json({ ok: false, message: optJson.error || 'Error en el motor de optimización.' });
       }
@@ -124,13 +140,12 @@ async function handleRoutesApi(request, env) {
 
       let geometry = null, totalMeters = route?.distance || 0, totalSeconds = route?.duration || 0;
       if (coords.length >= 2) {
-        const dirRes = await fetch(`${HEIGIT_BASE}/v2/directions/driving-car/geojson`, {
+        const { res: dirRes, data: dirJson } = await fetchJsonSafe(`${HEIGIT_BASE}/openrouteservice/v2/directions/driving-car/geojson`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: apiKey },
           body: JSON.stringify({ coordinates: coords })
         });
         if (dirRes.ok) {
-          const dirJson = await dirRes.json();
           const feat = dirJson.features?.[0];
           if (feat) {
             geometry = feat.geometry;
@@ -159,12 +174,11 @@ async function handleRoutesApi(request, env) {
         ...stops.map(s => [Number(s.lng), Number(s.lat)]),
         [Number(vehicle.endLng), Number(vehicle.endLat)]
       ];
-      const dirRes = await fetch(`${HEIGIT_BASE}/v2/directions/driving-car/geojson`, {
+      const { res: dirRes, data: dirJson } = await fetchJsonSafe(`${HEIGIT_BASE}/openrouteservice/v2/directions/driving-car/geojson`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: apiKey },
         body: JSON.stringify({ coordinates: coords })
       });
-      const dirJson = await dirRes.json();
       if (!dirRes.ok) return json({ ok: false, message: dirJson.error?.message || 'Error calculando ruta.' });
 
       const feat = dirJson.features?.[0];
@@ -245,9 +259,10 @@ async function runNightlyAutoPlan(env) {
     vehicles: [{ id:1, profile:'driving-car', start:[Number(veh.start_lng), Number(veh.start_lat)], end:[Number(veh.end_lng||veh.start_lng), Number(veh.end_lat||veh.start_lat)], capacity:[Math.max(1, Number(veh.capacity)||4)], time_window:[toSec(veh.avail_start||'07:30'), toSec(veh.avail_end||'20:00')] }],
     jobs: stops.map((st, i) => ({ id:i+1, location:[Number(st.lng), Number(st.lat)], service:Math.max(60,(st.serviceMin||10)*60), pickup:st.type==='pickup'?[st.dogsCount]:[0], delivery:st.type==='dropoff'?[st.dogsCount]:[0], time_windows:[[toSec(st.windowMin), Math.max(toSec(st.windowMin)+300, toSec(st.windowMax))]] }))
   };
-  const optRes = await fetch(`${HEIGIT_BASE}/optimization`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify(vroomPayload) });
+  const optRes = await fetch(`${HEIGIT_BASE}/vroom/v0`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify(vroomPayload) });
+  if (!optRes.ok) return;
   const optJson = await optRes.json();
-  if (!optRes.ok || optJson.code !== 0) return;
+  if (optJson.code !== 0) return;
 
   const route = optJson.routes?.[0], orderedStops = [], coords = [];
   (route?.steps || []).forEach(s => {
@@ -258,7 +273,7 @@ async function runNightlyAutoPlan(env) {
 
   let geometry = null, dist = route?.distance || 0, dur = route?.duration || 0;
   if (coords.length >= 2) {
-    const dRes = await fetch(`${HEIGIT_BASE}/v2/directions/driving-car/geojson`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify({ coordinates:coords }) });
+    const dRes = await fetch(`${HEIGIT_BASE}/openrouteservice/v2/directions/driving-car/geojson`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:apiKey }, body:JSON.stringify({ coordinates:coords }) });
     if (dRes.ok) { const dj = await dRes.json(); const f = dj.features?.[0]; if (f) { geometry = f.geometry; dist = f.properties?.summary?.distance ?? dist; dur = f.properties?.summary?.duration ?? dur; } }
   }
   const stStep = route?.steps?.find(s=>s.type==='start'), enStep = route?.steps?.find(s=>s.type==='end');
