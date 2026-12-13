@@ -1,8 +1,8 @@
-
 {
   "name": "Mi Mejor Amigo - Guardería Canina",
   "short_name": "Mi Mejor Amigo",
   "description": "Sistema de gestión de guardería canina",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,14 +11,16 @@
   "theme_color": "#f28c28",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
