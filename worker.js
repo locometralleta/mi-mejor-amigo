@@ -3,8 +3,9 @@ const SUPABASE_URL = 'https://ojxsppywgbirstpwdefz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_z0EHtO86RiadwUKdZTb7ZQ_-SFSE8hD';
 const HEIGIT_BASE = 'https://api.heigit.org';
 
-const MAX_SHEETS_BODY_BYTES = 256 * 1024; // 256 KB máx. por solicitud
+const MAX_SHEETS_BODY_BYTES = 256 * 1024; // 256 KB máx. durante la recepción
 const MAX_SHEETS_RECORDS_PER_BATCH = 500;
+const EXISTING_LOOKUP_CHUNK_SIZE = 100;
 const SHEET_COL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
 
 const toSec = (hhmm = '09:00') => {
@@ -56,6 +57,70 @@ async function timingSafeEqualStr(a, b) {
   return diff === 0;
 }
 
+async function readJsonBodyWithLimit(request, maxBytes) {
+  const contentLengthHeader = request.headers.get('Content-Length');
+  if (contentLengthHeader !== null) {
+    const declaredLen = Number(contentLengthHeader);
+    if (!Number.isFinite(declaredLen) || declaredLen < 0 || declaredLen > maxBytes) {
+      return { ok: false, httpStatus: 413, message: 'El tamaño de la solicitud excede el límite permitido.' };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
+  }
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel('Payload excede el límite de 256 KB.'); } catch {}
+        return { ok: false, httpStatus: 413, message: 'El tamaño del cuerpo excede el límite de 256 KB.' };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+
+  if (totalBytes === 0) {
+    return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  let rawText;
+  try {
+    rawText = new TextDecoder('utf-8', { fatal: true }).decode(merged);
+  } catch {
+    return { ok: false, httpStatus: 400, message: 'Codificación UTF-8 inválida en el cuerpo.' };
+  }
+
+  if (!rawText.trim()) {
+    return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
+  }
+
+  try {
+    const body = JSON.parse(rawText);
+    return { ok: true, body };
+  } catch {
+    return { ok: false, httpStatus: 400, message: 'El cuerpo recibido no es JSON válido.' };
+  }
+}
+
 function normalizeSheetColumns(rawCols) {
   if (!rawCols || typeof rawCols !== 'object') return null;
   const normalized = {};
@@ -86,7 +151,7 @@ async function validateAndNormalizeSheetRecord(
   nowIso
 ) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
-    return { valid: false, index: idx, reason: 'El registro debe ser un objeto JSON.' };
+    return { valid: false, index: idx, rowNumber: null, reason: 'El registro debe ser un objeto JSON.' };
   }
 
   const spreadsheetId = String(item.spreadsheetId ?? item.spreadsheet_id ?? defaultSpreadsheetId ?? '').trim();
@@ -95,18 +160,29 @@ async function validateAndNormalizeSheetRecord(
   const sheetName = String(item.sheetName ?? item.sheet_name ?? item.tabName ?? defaultSheetName ?? '').trim();
   const rowNumRaw = item.rowNumber ?? item.row_number ?? item.row;
   const rowNumber = Number(rowNumRaw);
+  const persistentRowId = String(
+    item.rowId ?? item.row_id ?? item.persistentId ?? item.persistent_id ?? item.developerMetadataId ?? ''
+  ).trim();
 
   if (!spreadsheetId) {
-    return { valid: false, index: idx, reason: 'Falta spreadsheetId.' };
+    return { valid: false, index: idx, rowNumber: Number.isInteger(rowNumber) ? rowNumber : null, reason: 'Falta spreadsheetId.' };
   }
   if (!sheetId) {
-    return { valid: false, index: idx, reason: 'Falta sheetId (identificador de la pestaña).' };
+    return { valid: false, index: idx, rowNumber: Number.isInteger(rowNumber) ? rowNumber : null, reason: 'Falta sheetId (identificador de la pestaña).' };
   }
   if (!sheetName) {
-    return { valid: false, index: idx, reason: 'Falta sheetName (nombre de la pestaña).' };
+    return { valid: false, index: idx, rowNumber: Number.isInteger(rowNumber) ? rowNumber : null, reason: 'Falta sheetName (nombre de la pestaña).' };
   }
   if (!Number.isInteger(rowNumber) || rowNumber < 1) {
-    return { valid: false, index: idx, reason: 'Falta rowNumber o no es un entero positivo.' };
+    return { valid: false, index: idx, rowNumber: null, reason: 'Falta rowNumber o no es un entero positivo.' };
+  }
+  if (!persistentRowId) {
+    return {
+      valid: false,
+      index: idx,
+      rowNumber,
+      reason: 'Falta rowId (identificador persistente de fila).'
+    };
   }
 
   const rawColsSource = item.columns ?? item.cols ?? item.data ?? item.sourceData ?? item.source_data;
@@ -126,7 +202,7 @@ async function validateAndNormalizeSheetRecord(
   }
 
   const [sourceKeyDigest, sourceHash] = await Promise.all([
-    sha256Hex(`${spreadsheetId}::${sheetId}::${rowNumber}`),
+    sha256Hex(`${spreadsheetId}::${sheetId}::uid::${persistentRowId}`),
     sha256Hex(JSON.stringify(columns))
   ]);
   const sourceKey = `sh_${sourceKeyDigest.slice(0, 32)}`;
@@ -150,6 +226,45 @@ async function validateAndNormalizeSheetRecord(
   };
 }
 
+async function fetchExistingSheetRecords(srvKey, sourceKeys) {
+  const map = new Map();
+  if (!srvKey || !sourceKeys.length) return map;
+
+  const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
+  for (let i = 0; i < sourceKeys.length; i += EXISTING_LOOKUP_CHUNK_SIZE) {
+    const chunk = sourceKeys.slice(i, i + EXISTING_LOOKUP_CHUNK_SIZE);
+    const inFilter = encodeURIComponent(`(${chunk.join(',')})`);
+    const url = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=source_key,source_hash,sync_status,booking_id,error_message,row_number,sheet_name,updated_at,last_synced_at&source_key=in.${inFilter}`;
+    const res = await fetch(url, { headers: sbHeaders });
+    const raw = await res.text();
+    let rows;
+    try {
+      rows = raw ? JSON.parse(raw) : [];
+    } catch {
+      throw new Error(`Respuesta inesperada consultando sheet_sync_records (HTTP ${res.status}).`);
+    }
+    if (!res.ok) {
+      throw new Error(rows?.message || `Error consultando sheet_sync_records (HTTP ${res.status}).`);
+    }
+    if (Array.isArray(rows)) {
+      for (const r of rows) {
+        if (r?.source_key) map.set(r.source_key, r);
+      }
+    }
+  }
+  return map;
+}
+
+async function parseSupabaseError(res) {
+  const raw = await res.text();
+  try {
+    const parsed = raw ? JSON.parse(raw) : {};
+    return { parsed, message: parsed?.message || `Error en Supabase (HTTP ${res.status}).` };
+  } catch {
+    return { parsed: null, message: `Respuesta inesperada de Supabase (HTTP ${res.status}).` };
+  }
+}
+
 async function handleSheetsSync(request, env) {
   try {
     const expectedSecret = env.SHEETS_SYNC_SECRET;
@@ -168,32 +283,21 @@ async function handleSheetsSync(request, env) {
       return json({ ok: false, message: 'Content-Type debe ser application/json.' }, 415);
     }
 
-    const contentLengthHeader = request.headers.get('Content-Length');
-    if (contentLengthHeader !== null) {
-      const declaredLen = Number(contentLengthHeader);
-      if (!Number.isFinite(declaredLen) || declaredLen > MAX_SHEETS_BODY_BYTES) {
-        return json({ ok: false, message: 'El tamaño de la solicitud excede el límite permitido.' }, 413);
-      }
+    const readResult = await readJsonBodyWithLimit(request, MAX_SHEETS_BODY_BYTES);
+    if (!readResult.ok) {
+      return json({ ok: false, message: readResult.message }, readResult.httpStatus);
     }
 
-    const rawBody = await request.text();
-    const byteLength = new TextEncoder().encode(rawBody).byteLength;
-    if (byteLength > MAX_SHEETS_BODY_BYTES) {
-      return json({ ok: false, message: 'El tamaño del cuerpo excede el límite de 256 KB.' }, 413);
-    }
-
-    let body;
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      return json({ ok: false, message: 'El cuerpo recibido no es JSON válido.' }, 400);
-    }
-
+    const body = readResult.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return json({ ok: false, message: 'El JSON raíz debe ser un objeto.' }, 400);
     }
 
-    const dryRun = Boolean(body.dryRun);
+    if (typeof body.dryRun !== 'boolean') {
+      return json({ ok: false, message: 'El campo dryRun es obligatorio y debe ser un booleano real (true o false).' }, 400);
+    }
+    const dryRun = body.dryRun;
+
     const defaultSpreadsheetId = body.spreadsheetId ?? body.spreadsheet_id ?? '';
     const defaultSheetId = body.sheetId ?? body.sheet_id ?? null;
     const defaultSheetName = body.sheetName ?? body.sheet_name ?? body.tabName ?? '';
@@ -227,10 +331,25 @@ async function handleSheetsSync(request, env) {
       )
     );
 
-    const validRecords = checks.filter((c) => c.valid).map((c) => c.record);
     const invalidRecords = checks
       .filter((c) => !c.valid)
       .map((c) => ({ index: c.index, rowNumber: c.rowNumber ?? null, reason: c.reason }));
+
+    const seenKeys = new Set();
+    const validRecords = [];
+    for (const c of checks) {
+      if (!c.valid) continue;
+      if (seenKeys.has(c.record.source_key)) {
+        invalidRecords.push({
+          index: c.index,
+          rowNumber: c.record.row_number,
+          reason: 'Registro duplicado dentro del mismo lote (mismo identificador persistente de fila).'
+        });
+        continue;
+      }
+      seenKeys.add(c.record.source_key);
+      validRecords.push(c.record);
+    }
 
     if (validRecords.length === 0) {
       return json({
@@ -242,6 +361,9 @@ async function handleSheetsSync(request, env) {
           received: rawItems.length,
           valid: 0,
           invalid: invalidRecords.length,
+          created: 0,
+          updatedToReview: 0,
+          unchanged: 0,
           pendingReview: 0
         },
         records: [],
@@ -249,69 +371,207 @@ async function handleSheetsSync(request, env) {
       }, 400);
     }
 
-    let persistedRecords = [];
-    if (!dryRun) {
-      const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
-      if (!srvKey) {
-        return json({
-          ok: false,
-          message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.'
-        }, 500);
-      }
-
-      const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=source_key`, {
-        method: 'POST',
-        headers: {
-          apikey: srvKey,
-          Authorization: `Bearer ${srvKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'resolution=merge-duplicates,return=representation'
-        },
-        body: JSON.stringify(validRecords)
-      });
-
-      const sbRaw = await sbRes.text();
-      let sbData = null;
-      try {
-        sbData = sbRaw ? JSON.parse(sbRaw) : [];
-      } catch {
-        sbData = { message: `Respuesta inesperada de Supabase (HTTP ${sbRes.status}).` };
-      }
-
-      if (!sbRes.ok) {
-        return json({
-          ok: false,
-          message: sbData?.message || `Error guardando en sheet_sync_records (HTTP ${sbRes.status}).`
-        }, 502);
-      }
-      persistedRecords = Array.isArray(sbData) ? sbData : validRecords;
+    const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!dryRun && !srvKey) {
+      return json({
+        ok: false,
+        message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.'
+      }, 500);
     }
 
-    const resultRecords = dryRun ? validRecords : persistedRecords;
-    const pendingReviewCount = resultRecords.filter((r) => r.sync_status === 'review').length;
+    const existingMap = srvKey
+      ? await fetchExistingSheetRecords(srvKey, validRecords.map((r) => r.source_key))
+      : new Map();
+
+    const toInsertNew = [];
+    const toUpdateReview = [];
+    const unchangedStationaryKeys = [];
+    const unchangedMoved = [];
+    const plannedResults = [];
+
+    for (const rec of validRecords) {
+      const existing = existingMap.get(rec.source_key);
+
+      if (!existing) {
+        toInsertNew.push(rec);
+        plannedResults.push({
+          sourceKey: rec.source_key,
+          sourceHash: rec.source_hash,
+          spreadsheetId: rec.spreadsheet_id,
+          sheetId: rec.sheet_id,
+          sheetName: rec.sheet_name,
+          rowNumber: rec.row_number,
+          syncStatus: 'review',
+          syncAction: 'created',
+          hasBookingLink: false,
+          updatedAt: nowIso,
+          lastSyncedAt: nowIso
+        });
+      } else if (existing.source_hash === rec.source_hash) {
+        const moved =
+          Number(existing.row_number) !== rec.row_number ||
+          String(existing.sheet_name || '') !== rec.sheet_name;
+
+        if (moved) {
+          unchangedMoved.push({
+            source_key: rec.source_key,
+            row_number: rec.row_number,
+            sheet_name: rec.sheet_name,
+            updated_at: nowIso,
+            last_synced_at: nowIso
+          });
+        } else {
+          unchangedStationaryKeys.push(rec.source_key);
+        }
+
+        // Conserva sync_status, booking_id y error_message sin cambios
+        plannedResults.push({
+          sourceKey: rec.source_key,
+          sourceHash: rec.source_hash,
+          spreadsheetId: rec.spreadsheet_id,
+          sheetId: rec.sheet_id,
+          sheetName: rec.sheet_name,
+          rowNumber: rec.row_number,
+          syncStatus: existing.sync_status,
+          syncAction: 'unchanged',
+          hasBookingLink: Boolean(existing.booking_id),
+          updatedAt: moved ? nowIso : (existing.updated_at || nowIso),
+          lastSyncedAt: nowIso
+        });
+      } else {
+        // Contenido modificado: vuelve a 'review' sin tocar booking_id ni bookings
+        toUpdateReview.push({
+          source_key: rec.source_key,
+          spreadsheet_id: rec.spreadsheet_id,
+          sheet_id: rec.sheet_id,
+          sheet_name: rec.sheet_name,
+          row_number: rec.row_number,
+          source_hash: rec.source_hash,
+          sync_status: 'review',
+          error_message: null,
+          source_data: rec.source_data,
+          updated_at: nowIso,
+          last_synced_at: nowIso
+        });
+
+        plannedResults.push({
+          sourceKey: rec.source_key,
+          sourceHash: rec.source_hash,
+          spreadsheetId: rec.spreadsheet_id,
+          sheetId: rec.sheet_id,
+          sheetName: rec.sheet_name,
+          rowNumber: rec.row_number,
+          syncStatus: 'review',
+          syncAction: 'updated_to_review',
+          hasBookingLink: Boolean(existing.booking_id),
+          updatedAt: nowIso,
+          lastSyncedAt: nowIso
+        });
+      }
+    }
+
+    if (!dryRun) {
+      const sbHeaders = {
+        apikey: srvKey,
+        Authorization: `Bearer ${srvKey}`,
+        'Content-Type': 'application/json'
+      };
+
+      if (toInsertNew.length > 0) {
+        const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=source_key`, {
+          method: 'POST',
+          headers: { ...sbHeaders, Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(toInsertNew)
+        });
+        if (!insertRes.ok) {
+          const err = await parseSupabaseError(insertRes);
+          return json({ ok: false, message: err.message }, 502);
+        }
+      }
+
+      for (const modItem of toUpdateReview) {
+        const patchModRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/sheet_sync_records?source_key=eq.${encodeURIComponent(modItem.source_key)}`,
+          {
+            method: 'PATCH',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              spreadsheet_id: modItem.spreadsheet_id,
+              sheet_id: modItem.sheet_id,
+              sheet_name: modItem.sheet_name,
+              row_number: modItem.row_number,
+              source_hash: modItem.source_hash,
+              sync_status: 'review',
+              error_message: null,
+              source_data: modItem.source_data,
+              updated_at: modItem.updated_at,
+              last_synced_at: modItem.last_synced_at
+            })
+          }
+        );
+        if (!patchModRes.ok) {
+          const err = await parseSupabaseError(patchModRes);
+          return json({ ok: false, message: err.message }, 502);
+        }
+      }
+
+      for (let i = 0; i < unchangedStationaryKeys.length; i += EXISTING_LOOKUP_CHUNK_SIZE) {
+        const chunk = unchangedStationaryKeys.slice(i, i + EXISTING_LOOKUP_CHUNK_SIZE);
+        const inFilter = encodeURIComponent(`(${chunk.join(',')})`);
+        const patchRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/sheet_sync_records?source_key=in.${inFilter}`,
+          {
+            method: 'PATCH',
+            headers: sbHeaders,
+            body: JSON.stringify({ last_synced_at: nowIso })
+          }
+        );
+        if (!patchRes.ok) {
+          const err = await parseSupabaseError(patchRes);
+          return json({ ok: false, message: err.message }, 502);
+        }
+      }
+
+      for (const movedItem of unchangedMoved) {
+        const patchMovedRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/sheet_sync_records?source_key=eq.${encodeURIComponent(movedItem.source_key)}`,
+          {
+            method: 'PATCH',
+            headers: sbHeaders,
+            body: JSON.stringify({
+              row_number: movedItem.row_number,
+              sheet_name: movedItem.sheet_name,
+              updated_at: movedItem.updated_at,
+              last_synced_at: movedItem.last_synced_at
+            })
+          }
+        );
+        if (!patchMovedRes.ok) {
+          const err = await parseSupabaseError(patchMovedRes);
+          return json({ ok: false, message: err.message }, 502);
+        }
+      }
+    }
+
+    const createdCount = plannedResults.filter((r) => r.syncAction === 'created').length;
+    const updatedToReviewCount = plannedResults.filter((r) => r.syncAction === 'updated_to_review').length;
+    const unchangedCount = plannedResults.filter((r) => r.syncAction === 'unchanged').length;
+    const pendingReviewCount = plannedResults.filter((r) => r.syncStatus === 'review').length;
 
     return json({
       ok: true,
       dryRun,
-      persisted: !dryRun && validRecords.length > 0,
+      persisted: !dryRun,
       summary: {
         received: rawItems.length,
         valid: validRecords.length,
         invalid: invalidRecords.length,
+        created: createdCount,
+        updatedToReview: updatedToReviewCount,
+        unchanged: unchangedCount,
         pendingReview: pendingReviewCount
       },
-      records: resultRecords.map((r) => ({
-        sourceKey: r.source_key,
-        sourceHash: r.source_hash,
-        spreadsheetId: r.spreadsheet_id,
-        sheetId: r.sheet_id,
-        sheetName: r.sheet_name,
-        rowNumber: r.row_number,
-        syncStatus: r.sync_status,
-        sourceData: r.source_data,
-        updatedAt: r.updated_at,
-        lastSyncedAt: r.last_synced_at
-      })),
+      records: plannedResults,
       invalidRecords
     });
   } catch (err) {
