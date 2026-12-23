@@ -1,7 +1,11 @@
-// worker.js — Sirve index.html y atiende /api/routes de forma segura en Cloudflare Workers
+// worker.js — Sirve index.html, atiende /api/routes y /api/sheets/sync en Cloudflare Workers
 const SUPABASE_URL = 'https://ojxsppywgbirstpwdefz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_z0EHtO86RiadwUKdZTb7ZQ_-SFSE8hD';
 const HEIGIT_BASE = 'https://api.heigit.org';
+
+const MAX_SHEETS_BODY_BYTES = 256 * 1024; // 256 KB máx. por solicitud
+const MAX_SHEETS_RECORDS_PER_BATCH = 500;
+const SHEET_COL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
 
 const toSec = (hhmm = '09:00') => {
   const [h, m] = String(hhmm).split(':').map(Number);
@@ -28,6 +32,247 @@ async function fetchJsonSafe(url, options = {}) {
     throw new Error(`Respuesta no válida del servicio de mapas (HTTP ${res.status}).`);
   }
   return { res, data };
+}
+
+async function sha256Hex(input) {
+  const bytes = new TextEncoder().encode(String(input));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b))
+  ]);
+  const viewA = new Uint8Array(hashA);
+  const viewB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < viewA.length; i++) {
+    diff |= viewA[i] ^ viewB[i];
+  }
+  return diff === 0;
+}
+
+function normalizeSheetColumns(rawCols) {
+  if (!rawCols || typeof rawCols !== 'object') return null;
+  const normalized = {};
+  if (Array.isArray(rawCols)) {
+    SHEET_COL_LETTERS.forEach((col, idx) => {
+      const val = rawCols[idx];
+      normalized[col] = val === null || val === undefined ? '' : String(val).trim();
+    });
+    return normalized;
+  }
+  const upperMap = {};
+  for (const [k, v] of Object.entries(rawCols)) {
+    upperMap[String(k).trim().toUpperCase()] = v;
+  }
+  for (const col of SHEET_COL_LETTERS) {
+    const val = upperMap[col];
+    normalized[col] = val === null || val === undefined ? '' : String(val).trim();
+  }
+  return normalized;
+}
+
+async function validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defaultSheetName, idx) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return { valid: false, index: idx, reason: 'El registro debe ser un objeto JSON.' };
+  }
+
+  const spreadsheetId = String(item.spreadsheetId ?? item.spreadsheet_id ?? defaultSpreadsheetId ?? '').trim();
+  const sheetName = String(item.sheetName ?? item.sheet_name ?? item.tabName ?? defaultSheetName ?? '').trim();
+  const rowNumRaw = item.rowNumber ?? item.row_number ?? item.row;
+  const rowNumber = Number(rowNumRaw);
+
+  if (!spreadsheetId) {
+    return { valid: false, index: idx, reason: 'Falta spreadsheetId.' };
+  }
+  if (!sheetName) {
+    return { valid: false, index: idx, reason: 'Falta sheetName (pestaña).' };
+  }
+  if (!Number.isInteger(rowNumber) || rowNumber < 1) {
+    return { valid: false, index: idx, reason: 'rowNumber debe ser un entero positivo.' };
+  }
+
+  const rawColsSource = item.columns ?? item.cols ?? item.data;
+  const columns = normalizeSheetColumns(rawColsSource);
+  if (!columns) {
+    return { valid: false, index: idx, rowNumber, reason: 'Faltan las columnas A–L (columns).' };
+  }
+
+  const hasBookingColumns = SHEET_COL_LETTERS.slice(1).some((col) => columns[col] !== '');
+  if (!hasBookingColumns) {
+    return {
+      valid: false,
+      index: idx,
+      rowNumber,
+      reason: 'Fila sin datos en columnas B–L (solo fecha o fila vacía).'
+    };
+  }
+
+  const [syncHash, payloadHash] = await Promise.all([
+    sha256Hex(`${spreadsheetId}::${sheetName}::${rowNumber}`),
+    sha256Hex(JSON.stringify(columns))
+  ]);
+  const syncKey = `sh_${syncHash.slice(0, 32)}`;
+
+  return {
+    valid: true,
+    index: idx,
+    record: {
+      sync_key: syncKey,
+      spreadsheet_id: spreadsheetId,
+      sheet_name: sheetName,
+      row_number: rowNumber,
+      raw_columns: columns,
+      payload_hash: payloadHash,
+      status: 'pending_review',
+      synced_at: new Date().toISOString()
+    }
+  };
+}
+
+async function handleSheetsSync(request, env) {
+  try {
+    const expectedSecret = env.SHEETS_SYNC_SECRET;
+    if (!expectedSecret) {
+      return json({ ok: false, message: 'SHEETS_SYNC_SECRET no está configurado en Cloudflare.' }, 500);
+    }
+
+    const providedSecret = (request.headers.get('X-Sheets-Secret') || '').trim();
+    const isAuthorized = await timingSafeEqualStr(providedSecret, expectedSecret);
+    if (!isAuthorized) {
+      return json({ ok: false, message: 'No autorizado.' }, 401);
+    }
+
+    const contentType = (request.headers.get('Content-Type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      return json({ ok: false, message: 'Content-Type debe ser application/json.' }, 415);
+    }
+
+    const contentLengthHeader = request.headers.get('Content-Length');
+    if (contentLengthHeader !== null) {
+      const declaredLen = Number(contentLengthHeader);
+      if (!Number.isFinite(declaredLen) || declaredLen > MAX_SHEETS_BODY_BYTES) {
+        return json({ ok: false, message: 'El tamaño de la solicitud excede el límite permitido.' }, 413);
+      }
+    }
+
+    const rawBody = await request.text();
+    const byteLength = new TextEncoder().encode(rawBody).byteLength;
+    if (byteLength > MAX_SHEETS_BODY_BYTES) {
+      return json({ ok: false, message: 'El tamaño del cuerpo excede el límite de 256 KB.' }, 413);
+    }
+
+    let body;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return json({ ok: false, message: 'El cuerpo recibido no es JSON válido.' }, 400);
+    }
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ ok: false, message: 'El JSON raíz debe ser un objeto.' }, 400);
+    }
+
+    const dryRun = Boolean(body.dryRun);
+    const defaultSpreadsheetId = body.spreadsheetId ?? body.spreadsheet_id ?? '';
+    const defaultSheetName = body.sheetName ?? body.sheet_name ?? body.tabName ?? '';
+
+    let rawItems;
+    if (Array.isArray(body.records)) rawItems = body.records;
+    else if (Array.isArray(body.rows)) rawItems = body.rows;
+    else rawItems = [body];
+
+    if (rawItems.length === 0) {
+      return json({ ok: false, message: 'No se recibieron registros para procesar.' }, 400);
+    }
+    if (rawItems.length > MAX_SHEETS_RECORDS_PER_BATCH) {
+      return json({
+        ok: false,
+        message: `Máximo ${MAX_SHEETS_RECORDS_PER_BATCH} registros por solicitud.`
+      }, 400);
+    }
+
+    const checks = await Promise.all(
+      rawItems.map((item, idx) =>
+        validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defaultSheetName, idx)
+      )
+    );
+
+    const validRecords = checks.filter((c) => c.valid).map((c) => c.record);
+    const invalidRecords = checks
+      .filter((c) => !c.valid)
+      .map((c) => ({ index: c.index, rowNumber: c.rowNumber ?? null, reason: c.reason }));
+
+    let persistedRecords = [];
+    if (!dryRun && validRecords.length > 0) {
+      const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!srvKey) {
+        return json({
+          ok: false,
+          message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.'
+        }, 500);
+      }
+
+      const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=sync_key`, {
+        method: 'POST',
+        headers: {
+          apikey: srvKey,
+          Authorization: `Bearer ${srvKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation'
+        },
+        body: JSON.stringify(validRecords)
+      });
+
+      const sbRaw = await sbRes.text();
+      let sbData = null;
+      try {
+        sbData = sbRaw ? JSON.parse(sbRaw) : [];
+      } catch {
+        sbData = { message: `Respuesta inesperada de Supabase (HTTP ${sbRes.status}).` };
+      }
+
+      if (!sbRes.ok) {
+        return json({
+          ok: false,
+          message: sbData?.message || `Error guardando en sheet_sync_records (HTTP ${sbRes.status}).`
+        }, 502);
+      }
+      persistedRecords = Array.isArray(sbData) ? sbData : validRecords;
+    }
+
+    const resultRecords = dryRun ? validRecords : persistedRecords;
+    const pendingReviewCount = resultRecords.filter((r) => r.status === 'pending_review').length;
+
+    return json({
+      ok: true,
+      dryRun,
+      persisted: !dryRun && validRecords.length > 0,
+      summary: {
+        received: rawItems.length,
+        valid: validRecords.length,
+        invalid: invalidRecords.length,
+        pendingReview: pendingReviewCount
+      },
+      records: resultRecords.map((r) => ({
+        syncKey: r.sync_key,
+        spreadsheetId: r.spreadsheet_id,
+        sheetName: r.sheet_name,
+        rowNumber: r.row_number,
+        status: r.status,
+        payloadHash: r.payload_hash,
+        columns: r.raw_columns
+      })),
+      invalidRecords
+    });
+  } catch (err) {
+    return json({ ok: false, message: err.message || 'Error interno procesando sincronización.' }, 500);
+  }
 }
 
 async function handleRoutesApi(request, env) {
@@ -292,6 +537,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/routes' && request.method === 'POST') {
       return handleRoutesApi(request, env);
+    }
+    if (url.pathname === '/api/sheets/sync') {
+      if (request.method !== 'POST') {
+        return json({ ok: false, message: 'Método no permitido. Usa POST.' }, 405);
+      }
+      return handleSheetsSync(request, env);
     }
     return env.ASSETS.fetch(request);
   },
