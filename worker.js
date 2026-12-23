@@ -77,12 +77,21 @@ function normalizeSheetColumns(rawCols) {
   return normalized;
 }
 
-async function validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defaultSheetName, idx) {
+async function validateAndNormalizeSheetRecord(
+  item,
+  defaultSpreadsheetId,
+  defaultSheetId,
+  defaultSheetName,
+  idx,
+  nowIso
+) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return { valid: false, index: idx, reason: 'El registro debe ser un objeto JSON.' };
   }
 
   const spreadsheetId = String(item.spreadsheetId ?? item.spreadsheet_id ?? defaultSpreadsheetId ?? '').trim();
+  const rawSheetId = item.sheetId ?? item.sheet_id ?? defaultSheetId;
+  const sheetId = rawSheetId === undefined || rawSheetId === null ? '' : String(rawSheetId).trim();
   const sheetName = String(item.sheetName ?? item.sheet_name ?? item.tabName ?? defaultSheetName ?? '').trim();
   const rowNumRaw = item.rowNumber ?? item.row_number ?? item.row;
   const rowNumber = Number(rowNumRaw);
@@ -90,14 +99,17 @@ async function validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defau
   if (!spreadsheetId) {
     return { valid: false, index: idx, reason: 'Falta spreadsheetId.' };
   }
+  if (!sheetId) {
+    return { valid: false, index: idx, reason: 'Falta sheetId (identificador de la pestaña).' };
+  }
   if (!sheetName) {
-    return { valid: false, index: idx, reason: 'Falta sheetName (pestaña).' };
+    return { valid: false, index: idx, reason: 'Falta sheetName (nombre de la pestaña).' };
   }
   if (!Number.isInteger(rowNumber) || rowNumber < 1) {
-    return { valid: false, index: idx, reason: 'rowNumber debe ser un entero positivo.' };
+    return { valid: false, index: idx, reason: 'Falta rowNumber o no es un entero positivo.' };
   }
 
-  const rawColsSource = item.columns ?? item.cols ?? item.data;
+  const rawColsSource = item.columns ?? item.cols ?? item.data ?? item.sourceData ?? item.source_data;
   const columns = normalizeSheetColumns(rawColsSource);
   if (!columns) {
     return { valid: false, index: idx, rowNumber, reason: 'Faltan las columnas A–L (columns).' };
@@ -113,24 +125,27 @@ async function validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defau
     };
   }
 
-  const [syncHash, payloadHash] = await Promise.all([
-    sha256Hex(`${spreadsheetId}::${sheetName}::${rowNumber}`),
+  const [sourceKeyDigest, sourceHash] = await Promise.all([
+    sha256Hex(`${spreadsheetId}::${sheetId}::${rowNumber}`),
     sha256Hex(JSON.stringify(columns))
   ]);
-  const syncKey = `sh_${syncHash.slice(0, 32)}`;
+  const sourceKey = `sh_${sourceKeyDigest.slice(0, 32)}`;
 
   return {
     valid: true,
     index: idx,
     record: {
-      sync_key: syncKey,
       spreadsheet_id: spreadsheetId,
+      sheet_id: sheetId,
       sheet_name: sheetName,
       row_number: rowNumber,
-      raw_columns: columns,
-      payload_hash: payloadHash,
-      status: 'pending_review',
-      synced_at: new Date().toISOString()
+      source_key: sourceKey,
+      source_hash: sourceHash,
+      sync_status: 'review',
+      error_message: null,
+      source_data: columns,
+      updated_at: nowIso,
+      last_synced_at: nowIso
     }
   };
 }
@@ -180,6 +195,7 @@ async function handleSheetsSync(request, env) {
 
     const dryRun = Boolean(body.dryRun);
     const defaultSpreadsheetId = body.spreadsheetId ?? body.spreadsheet_id ?? '';
+    const defaultSheetId = body.sheetId ?? body.sheet_id ?? null;
     const defaultSheetName = body.sheetName ?? body.sheet_name ?? body.tabName ?? '';
 
     let rawItems;
@@ -197,9 +213,17 @@ async function handleSheetsSync(request, env) {
       }, 400);
     }
 
+    const nowIso = new Date().toISOString();
     const checks = await Promise.all(
       rawItems.map((item, idx) =>
-        validateAndNormalizeSheetRecord(item, defaultSpreadsheetId, defaultSheetName, idx)
+        validateAndNormalizeSheetRecord(
+          item,
+          defaultSpreadsheetId,
+          defaultSheetId,
+          defaultSheetName,
+          idx,
+          nowIso
+        )
       )
     );
 
@@ -208,8 +232,25 @@ async function handleSheetsSync(request, env) {
       .filter((c) => !c.valid)
       .map((c) => ({ index: c.index, rowNumber: c.rowNumber ?? null, reason: c.reason }));
 
+    if (validRecords.length === 0) {
+      return json({
+        ok: false,
+        message: invalidRecords[0]?.reason || 'Ningún registro pasó la validación.',
+        dryRun,
+        persisted: false,
+        summary: {
+          received: rawItems.length,
+          valid: 0,
+          invalid: invalidRecords.length,
+          pendingReview: 0
+        },
+        records: [],
+        invalidRecords
+      }, 400);
+    }
+
     let persistedRecords = [];
-    if (!dryRun && validRecords.length > 0) {
+    if (!dryRun) {
       const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
       if (!srvKey) {
         return json({
@@ -218,7 +259,7 @@ async function handleSheetsSync(request, env) {
         }, 500);
       }
 
-      const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=sync_key`, {
+      const sbRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=source_key`, {
         method: 'POST',
         headers: {
           apikey: srvKey,
@@ -247,7 +288,7 @@ async function handleSheetsSync(request, env) {
     }
 
     const resultRecords = dryRun ? validRecords : persistedRecords;
-    const pendingReviewCount = resultRecords.filter((r) => r.status === 'pending_review').length;
+    const pendingReviewCount = resultRecords.filter((r) => r.sync_status === 'review').length;
 
     return json({
       ok: true,
@@ -260,13 +301,16 @@ async function handleSheetsSync(request, env) {
         pendingReview: pendingReviewCount
       },
       records: resultRecords.map((r) => ({
-        syncKey: r.sync_key,
+        sourceKey: r.source_key,
+        sourceHash: r.source_hash,
         spreadsheetId: r.spreadsheet_id,
+        sheetId: r.sheet_id,
         sheetName: r.sheet_name,
         rowNumber: r.row_number,
-        status: r.status,
-        payloadHash: r.payload_hash,
-        columns: r.raw_columns
+        syncStatus: r.sync_status,
+        sourceData: r.source_data,
+        updatedAt: r.updated_at,
+        lastSyncedAt: r.last_synced_at
       })),
       invalidRecords
     });
