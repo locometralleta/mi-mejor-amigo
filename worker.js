@@ -1119,16 +1119,72 @@ async function handleSheetsImportSimulation(request, env) {
       fetch(`${SUPABASE_URL}/rest/v1/bookings?select=id,client_id,dog_ids,check_in_date,check_out_date,days,daily_rate,stay_total,transfer_total,final_total,payment_status,amount_paid,payment_date,payment_method,balance_due,status`, { headers: sbHeaders })
     ]);
 
-    if (!syncRes.ok || !cliRes.ok || !dogRes.ok || !bookRes.ok) {
-      return json({ ok: false, message: 'Error leyendo tablas desde Supabase.' }, 502);
+    const tableQueries = [
+      { table: 'sheet_sync_records', res: syncRes },
+      { table: 'clients', res: cliRes },
+      { table: 'dogs', res: dogRes },
+      { table: 'bookings', res: bookRes }
+    ];
+
+    const failedTables = [];
+    const parsedTables = {};
+
+    await Promise.all(
+      tableQueries.map(async ({ table, res }) => {
+        const raw = await res.text();
+        let parsed = null;
+        try {
+          parsed = raw ? JSON.parse(raw) : null;
+        } catch {
+          parsed = null;
+        }
+
+        if (!res.ok) {
+          const postgrestCode =
+            parsed && (typeof parsed.code === 'string' || typeof parsed.code === 'number')
+              ? String(parsed.code)
+              : null;
+
+          failedTables.push({
+            table,
+            httpStatus: res.status,
+            postgrestCode
+          });
+          return;
+        }
+
+        if (!Array.isArray(parsed)) {
+          failedTables.push({
+            table,
+            httpStatus: res.status,
+            postgrestCode: null
+          });
+          return;
+        }
+
+        parsedTables[table] = parsed;
+      })
+    );
+
+    if (failedTables.length > 0) {
+      const tableOrder = ['sheet_sync_records', 'clients', 'dogs', 'bookings'];
+      failedTables.sort((a, b) => tableOrder.indexOf(a.table) - tableOrder.indexOf(b.table));
+
+      const detailText = failedTables
+        .map((f) => `${f.table} (HTTP ${f.httpStatus}${f.postgrestCode ? `, código ${f.postgrestCode}` : ''})`)
+        .join('; ');
+
+      return json({
+        ok: false,
+        message: `Error leyendo tablas desde Supabase: ${detailText}.`,
+        failedTables
+      }, 502);
     }
 
-    const [reviewRecords, clientsList, dogsList, bookingsList] = await Promise.all([
-      syncRes.json(),
-      cliRes.json(),
-      dogRes.json(),
-      bookRes.json()
-    ]);
+    const reviewRecords = parsedTables.sheet_sync_records;
+    const clientsList = parsedTables.clients;
+    const dogsList = parsedTables.dogs;
+    const bookingsList = parsedTables.bookings;
 
     const clientsById = new Map(clientsList.map((c) => [c.id, c]));
     const bookingsById = new Map(bookingsList.map((b) => [b.id, b]));
