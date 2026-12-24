@@ -263,7 +263,16 @@ async function fetchExistingTabRecords(srvKey, tabPairs) {
   const existingByTab = new Map();
   if (!srvKey || !tabPairs.length) return existingByTab;
 
-  const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
+  if (srvKey === SUPABASE_ANON_KEY || srvKey.startsWith('sb_publishable_')) {
+  return json({
+    ok: false,
+    message: 'SUPABASE_SERVICE_ROLE_KEY en Cloudflare tiene una clave pública (publishable/anon); debe ser sb_secret_... o service_role.'
+  }, 500);
+}
+
+const sbHeaders = srvKey.startsWith('sb_secret_')
+  ? { apikey: srvKey }
+  : { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
   for (const { spreadsheetId, sheetId } of tabPairs) {
     const tabKey = `${spreadsheetId}::${sheetId}`;
     const url = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=source_key,spreadsheet_id,sheet_id,sheet_name,row_number,source_hash,sync_status,booking_id,error_message,source_data,updated_at,last_synced_at&spreadsheet_id=eq.${encodeURIComponent(spreadsheetId)}&sheet_id=eq.${encodeURIComponent(sheetId)}&order=row_number.asc`;
