@@ -1044,6 +1044,14 @@ async function runNightlyAutoPlan(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/diagnostico') {
+  return json({
+    ok: true,
+    supabaseConfigurado: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
+    sheetsConfigurado: Boolean(env.SHEETS_SYNC_SECRET),
+    heigitConfigurado: Boolean(env.HEIGIT_API_KEY)
+  });
+}
     if (url.pathname === '/api/routes' && request.method === 'POST') {
       return handleRoutesApi(request, env);
     }
