@@ -142,13 +142,52 @@ function normalizeSheetColumns(rawCols) {
   return normalized;
 }
 
+function normalizeCellForHash(val) {
+  return String(val ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function normalizeColumnsForHash(columns) {
+  const out = {};
+  for (const col of SHEET_COL_LETTERS) {
+    out[col] = normalizeCellForHash(columns?.[col]);
+  }
+  return out;
+}
+
+function normalizeTextLower(val) {
+  return String(val ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function extractOwnerCore(colB) {
+  const raw = normalizeTextLower(colB);
+  if (!raw) return '';
+  return raw
+    .replace(/\b(ir\s+a\s+buscar\w*|buscar\w*|lo\s+trae\w*|la\s+trae\w*|los\s+trae\w*|las\s+trae\w*|trae\w*|luego|entre|de\s+(mañana|tarde|noche)|a\s+partir|apartir)\b.*$/i, '')
+    .replace(/\b\d{1,2}(:\d{2}|y\d{2})?\s*(hs|am|pm)?\b.*$/i, '')
+    .replace(/[,;:\-]+$/, '')
+    .trim();
+}
+
+function computeIdentitySignals(columns) {
+  const fecha = normalizeTextLower(columns?.A);
+  const ownerCore = extractOwnerCore(columns?.B);
+  const petName = normalizeTextLower(columns?.C);
+  const dateRange = normalizeTextLower(columns?.D);
+
+  const hasStrongAnchor = Boolean(petName && (dateRange || fecha || ownerCore));
+  const coreSignature = hasStrongAnchor
+    ? `${fecha}|${ownerCore}|${petName}|${dateRange}`
+    : '';
+
+  return { fecha, ownerCore, petName, dateRange, coreSignature };
+}
+
 async function validateAndNormalizeSheetRecord(
   item,
   defaultSpreadsheetId,
   defaultSheetId,
   defaultSheetName,
-  idx,
-  nowIso
+  idx
 ) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return { valid: false, index: idx, rowNumber: null, reason: 'El registro debe ser un objeto JSON.' };
@@ -160,9 +199,6 @@ async function validateAndNormalizeSheetRecord(
   const sheetName = String(item.sheetName ?? item.sheet_name ?? item.tabName ?? defaultSheetName ?? '').trim();
   const rowNumRaw = item.rowNumber ?? item.row_number ?? item.row;
   const rowNumber = Number(rowNumRaw);
-  const persistentRowId = String(
-    item.rowId ?? item.row_id ?? item.persistentId ?? item.persistent_id ?? item.developerMetadataId ?? ''
-  ).trim();
 
   if (!spreadsheetId) {
     return { valid: false, index: idx, rowNumber: Number.isInteger(rowNumber) ? rowNumber : null, reason: 'Falta spreadsheetId.' };
@@ -175,14 +211,6 @@ async function validateAndNormalizeSheetRecord(
   }
   if (!Number.isInteger(rowNumber) || rowNumber < 1) {
     return { valid: false, index: idx, rowNumber: null, reason: 'Falta rowNumber o no es un entero positivo.' };
-  }
-  if (!persistentRowId) {
-    return {
-      valid: false,
-      index: idx,
-      rowNumber,
-      reason: 'Falta rowId (identificador persistente de fila).'
-    };
   }
 
   const rawColsSource = item.columns ?? item.cols ?? item.data ?? item.sourceData ?? item.source_data;
@@ -201,40 +229,31 @@ async function validateAndNormalizeSheetRecord(
     };
   }
 
-  const [sourceKeyDigest, sourceHash] = await Promise.all([
-    sha256Hex(`${spreadsheetId}::${sheetId}::uid::${persistentRowId}`),
-    sha256Hex(JSON.stringify(columns))
-  ]);
-  const sourceKey = `sh_${sourceKeyDigest.slice(0, 32)}`;
+  const hashColumns = normalizeColumnsForHash(columns);
+  const sourceHash = await sha256Hex(JSON.stringify(hashColumns));
+  const signals = computeIdentitySignals(hashColumns);
 
   return {
     valid: true,
     index: idx,
-    record: {
-      spreadsheet_id: spreadsheetId,
-      sheet_id: sheetId,
-      sheet_name: sheetName,
-      row_number: rowNumber,
-      source_key: sourceKey,
-      source_hash: sourceHash,
-      sync_status: 'review',
-      error_message: null,
-      source_data: columns,
-      updated_at: nowIso,
-      last_synced_at: nowIso
-    }
+    spreadsheetId,
+    sheetId,
+    sheetName,
+    rowNumber,
+    columns,
+    sourceHash,
+    signals
   };
 }
 
-async function fetchExistingSheetRecords(srvKey, sourceKeys) {
-  const map = new Map();
-  if (!srvKey || !sourceKeys.length) return map;
+async function fetchExistingTabRecords(srvKey, tabPairs) {
+  const existingByTab = new Map();
+  if (!srvKey || !tabPairs.length) return existingByTab;
 
   const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
-  for (let i = 0; i < sourceKeys.length; i += EXISTING_LOOKUP_CHUNK_SIZE) {
-    const chunk = sourceKeys.slice(i, i + EXISTING_LOOKUP_CHUNK_SIZE);
-    const inFilter = encodeURIComponent(`(${chunk.join(',')})`);
-    const url = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=source_key,source_hash,sync_status,booking_id,error_message,row_number,sheet_name,updated_at,last_synced_at&source_key=in.${inFilter}`;
+  for (const { spreadsheetId, sheetId } of tabPairs) {
+    const tabKey = `${spreadsheetId}::${sheetId}`;
+    const url = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=source_key,spreadsheet_id,sheet_id,sheet_name,row_number,source_hash,sync_status,booking_id,error_message,source_data,updated_at,last_synced_at&spreadsheet_id=eq.${encodeURIComponent(spreadsheetId)}&sheet_id=eq.${encodeURIComponent(sheetId)}&order=row_number.asc`;
     const res = await fetch(url, { headers: sbHeaders });
     const raw = await res.text();
     let rows;
@@ -246,13 +265,33 @@ async function fetchExistingSheetRecords(srvKey, sourceKeys) {
     if (!res.ok) {
       throw new Error(rows?.message || `Error consultando sheet_sync_records (HTTP ${res.status}).`);
     }
-    if (Array.isArray(rows)) {
-      for (const r of rows) {
-        if (r?.source_key) map.set(r.source_key, r);
-      }
-    }
+
+    const enriched = (Array.isArray(rows) ? rows : []).map((r) => {
+      const normalizedStoredCols = normalizeSheetColumns(r.source_data) || {};
+      return {
+        ...r,
+        signals: computeIdentitySignals(normalizeColumnsForHash(normalizedStoredCols))
+      };
+    });
+    existingByTab.set(tabKey, enriched);
   }
-  return map;
+  return existingByTab;
+}
+
+async function generateUniqueSourceKey(spreadsheetId, sheetId, rowNumber, sourceHash, usedKeysSet) {
+  let attempt = 0;
+  while (true) {
+    const seed = attempt === 0
+      ? `${spreadsheetId}::${sheetId}::${rowNumber}::${sourceHash}`
+      : `${spreadsheetId}::${sheetId}::${rowNumber}::${sourceHash}::${attempt}`;
+    const digest = await sha256Hex(seed);
+    const candidate = `sh_${digest.slice(0, 32)}`;
+    if (!usedKeysSet.has(candidate)) {
+      usedKeysSet.add(candidate);
+      return candidate;
+    }
+    attempt++;
+  }
 }
 
 async function parseSupabaseError(res) {
@@ -294,7 +333,10 @@ async function handleSheetsSync(request, env) {
     }
 
     if (typeof body.dryRun !== 'boolean') {
-      return json({ ok: false, message: 'El campo dryRun es obligatorio y debe ser un booleano real (true o false).' }, 400);
+      return json({
+        ok: false,
+        message: 'El campo dryRun es obligatorio y debe ser un booleano real (true o false).'
+      }, 400);
     }
     const dryRun = body.dryRun;
 
@@ -317,7 +359,6 @@ async function handleSheetsSync(request, env) {
       }, 400);
     }
 
-    const nowIso = new Date().toISOString();
     const checks = await Promise.all(
       rawItems.map((item, idx) =>
         validateAndNormalizeSheetRecord(
@@ -325,8 +366,7 @@ async function handleSheetsSync(request, env) {
           defaultSpreadsheetId,
           defaultSheetId,
           defaultSheetName,
-          idx,
-          nowIso
+          idx
         )
       )
     );
@@ -335,23 +375,24 @@ async function handleSheetsSync(request, env) {
       .filter((c) => !c.valid)
       .map((c) => ({ index: c.index, rowNumber: c.rowNumber ?? null, reason: c.reason }));
 
-    const seenKeys = new Set();
-    const validRecords = [];
+    const validIncoming = [];
+    const seenTabRow = new Set();
     for (const c of checks) {
       if (!c.valid) continue;
-      if (seenKeys.has(c.record.source_key)) {
+      const tabRowKey = `${c.spreadsheetId}::${c.sheetId}::${c.rowNumber}`;
+      if (seenTabRow.has(tabRowKey)) {
         invalidRecords.push({
           index: c.index,
-          rowNumber: c.record.row_number,
-          reason: 'Registro duplicado dentro del mismo lote (mismo identificador persistente de fila).'
+          rowNumber: c.rowNumber,
+          reason: 'Número de fila duplicado dentro del mismo lote.'
         });
         continue;
       }
-      seenKeys.add(c.record.source_key);
-      validRecords.push(c.record);
+      seenTabRow.add(tabRowKey);
+      validIncoming.push(c);
     }
 
-    if (validRecords.length === 0) {
+    if (validIncoming.length === 0) {
       return json({
         ok: false,
         message: invalidRecords[0]?.reason || 'Ningún registro pasó la validación.',
@@ -363,7 +404,9 @@ async function handleSheetsSync(request, env) {
           invalid: invalidRecords.length,
           created: 0,
           updatedToReview: 0,
+          movedUnchanged: 0,
           unchanged: 0,
+          ambiguousReview: 0,
           pendingReview: 0
         },
         records: [],
@@ -379,94 +422,253 @@ async function handleSheetsSync(request, env) {
       }, 500);
     }
 
-    const existingMap = srvKey
-      ? await fetchExistingSheetRecords(srvKey, validRecords.map((r) => r.source_key))
+    const tabPairsMap = new Map();
+    for (const inc of validIncoming) {
+      const k = `${inc.spreadsheetId}::${inc.sheetId}`;
+      if (!tabPairsMap.has(k)) {
+        tabPairsMap.set(k, { spreadsheetId: inc.spreadsheetId, sheetId: inc.sheetId });
+      }
+    }
+
+    const existingByTab = srvKey
+      ? await fetchExistingTabRecords(srvKey, [...tabPairsMap.values()])
       : new Map();
 
+    const nowIso = new Date().toISOString();
     const toInsertNew = [];
     const toUpdateReview = [];
     const unchangedStationaryKeys = [];
     const unchangedMoved = [];
     const plannedResults = [];
 
-    for (const rec of validRecords) {
-      const existing = existingMap.get(rec.source_key);
+    for (const [tabKey] of tabPairsMap) {
+      const tabIncoming = validIncoming.filter((inc) => `${inc.spreadsheetId}::${inc.sheetId}` === tabKey);
+      const tabExisting = existingByTab.get(tabKey) || [];
 
-      if (!existing) {
-        toInsertNew.push(rec);
-        plannedResults.push({
-          sourceKey: rec.source_key,
-          sourceHash: rec.source_hash,
-          spreadsheetId: rec.spreadsheet_id,
-          sheetId: rec.sheet_id,
-          sheetName: rec.sheet_name,
-          rowNumber: rec.row_number,
-          syncStatus: 'review',
-          syncAction: 'created',
-          hasBookingLink: false,
-          updatedAt: nowIso,
-          lastSyncedAt: nowIso
+      const usedSourceKeys = new Set(tabExisting.map((r) => r.source_key));
+      const claimedExistingKeys = new Set();
+      const matchedByIncomingIdx = new Map();
+
+      const incomingHashCounts = new Map();
+      const incomingCoreCounts = new Map();
+      for (const inc of tabIncoming) {
+        incomingHashCounts.set(inc.sourceHash, (incomingHashCounts.get(inc.sourceHash) || 0) + 1);
+        if (inc.signals.coreSignature) {
+          incomingCoreCounts.set(inc.signals.coreSignature, (incomingCoreCounts.get(inc.signals.coreSignature) || 0) + 1);
+        }
+      }
+
+      // PASO 1: Coincidencia exacta por source_hash (conserva sync_status, booking_id y error_message)
+      for (const inc of tabIncoming) {
+        const hashMatches = tabExisting.filter(
+          (ex) => !claimedExistingKeys.has(ex.source_key) && ex.source_hash === inc.sourceHash
+        );
+        const batchHashCount = incomingHashCounts.get(inc.sourceHash) || 0;
+
+        if (hashMatches.length === 1 && batchHashCount === 1) {
+          const ex = hashMatches[0];
+          claimedExistingKeys.add(ex.source_key);
+          const moved =
+            Number(ex.row_number) !== inc.rowNumber ||
+            String(ex.sheet_name || '') !== inc.sheetName;
+          matchedByIncomingIdx.set(inc.index, {
+            existing: ex,
+            action: moved ? 'moved_unchanged' : 'unchanged'
+          });
+        } else if (hashMatches.length > 1) {
+          const sameRowMatches = hashMatches.filter((ex) => Number(ex.row_number) === inc.rowNumber);
+          if (sameRowMatches.length === 1 && batchHashCount <= hashMatches.length) {
+            const ex = sameRowMatches[0];
+            claimedExistingKeys.add(ex.source_key);
+            const moved = String(ex.sheet_name || '') !== inc.sheetName;
+            matchedByIncomingIdx.set(inc.index, {
+              existing: ex,
+              action: moved ? 'moved_unchanged' : 'unchanged'
+            });
+          } else {
+            matchedByIncomingIdx.set(inc.index, {
+              existing: null,
+              action: 'ambiguous_review',
+              reviewReason: 'Múltiples registros con la misma huella de contenido; requiere revisión manual.'
+            });
+          }
+        } else if (hashMatches.length === 1 && batchHashCount > 1) {
+          matchedByIncomingIdx.set(inc.index, {
+            existing: null,
+            action: 'ambiguous_review',
+            reviewReason: 'Múltiples filas entrantes idénticas compiten por el mismo registro; requiere revisión manual.'
+          });
+        }
+      }
+
+      // PASO 2: Contenido modificado -> buscar correspondencia inequívoca sin confiar solo en rowNumber
+      for (const inc of tabIncoming) {
+        if (matchedByIncomingIdx.has(inc.index)) continue;
+
+        if (inc.signals.coreSignature) {
+          const coreMatches = tabExisting.filter(
+            (ex) => !claimedExistingKeys.has(ex.source_key) && ex.signals.coreSignature === inc.signals.coreSignature
+          );
+          const batchCoreCount = incomingCoreCounts.get(inc.signals.coreSignature) || 0;
+
+          if (coreMatches.length === 1 && batchCoreCount === 1) {
+            const ex = coreMatches[0];
+            claimedExistingKeys.add(ex.source_key);
+            matchedByIncomingIdx.set(inc.index, {
+              existing: ex,
+              action: 'updated_to_review'
+            });
+            continue;
+          }
+          if (coreMatches.length > 1 || (coreMatches.length >= 1 && batchCoreCount > 1)) {
+            matchedByIncomingIdx.set(inc.index, {
+              existing: null,
+              action: 'ambiguous_review',
+              reviewReason: 'Múltiples coincidencias posibles por datos de reserva; requiere revisión manual.'
+            });
+            continue;
+          }
+        }
+
+        const atSameRow = tabExisting.filter(
+          (ex) => !claimedExistingKeys.has(ex.source_key) && Number(ex.row_number) === inc.rowNumber
+        );
+        if (atSameRow.length === 1) {
+          const ex = atSameRow[0];
+          const sameOwnerAndPet =
+            Boolean(inc.signals.ownerCore && inc.signals.petName) &&
+            ex.signals.ownerCore === inc.signals.ownerCore &&
+            ex.signals.petName === inc.signals.petName;
+
+          if (sameOwnerAndPet) {
+            claimedExistingKeys.add(ex.source_key);
+            matchedByIncomingIdx.set(inc.index, {
+              existing: ex,
+              action: 'updated_to_review'
+            });
+            continue;
+          }
+
+          if (ex.booking_id) {
+            matchedByIncomingIdx.set(inc.index, {
+              existing: null,
+              action: 'ambiguous_review',
+              reviewReason: 'La fila correspondía a otra reserva vinculada; requiere revisión manual sin reasignar booking_id.'
+            });
+            continue;
+          }
+        } else if (atSameRow.length > 1) {
+          matchedByIncomingIdx.set(inc.index, {
+            existing: null,
+            action: 'ambiguous_review',
+            reviewReason: 'Múltiples registros previos en la misma fila; requiere revisión manual.'
+          });
+          continue;
+        }
+
+        // PASO 3: Registro nuevo
+        matchedByIncomingIdx.set(inc.index, {
+          existing: null,
+          action: 'created'
         });
-      } else if (existing.source_hash === rec.source_hash) {
-        const moved =
-          Number(existing.row_number) !== rec.row_number ||
-          String(existing.sheet_name || '') !== rec.sheet_name;
+      }
 
-        if (moved) {
-          unchangedMoved.push({
-            source_key: rec.source_key,
-            row_number: rec.row_number,
-            sheet_name: rec.sheet_name,
+      for (const inc of tabIncoming) {
+        const match = matchedByIncomingIdx.get(inc.index);
+
+        if (match.action === 'unchanged' || match.action === 'moved_unchanged') {
+          const ex = match.existing;
+          if (match.action === 'moved_unchanged') {
+            unchangedMoved.push({
+              source_key: ex.source_key,
+              row_number: inc.rowNumber,
+              sheet_name: inc.sheetName,
+              updated_at: nowIso,
+              last_synced_at: nowIso
+            });
+          } else {
+            unchangedStationaryKeys.push(ex.source_key);
+          }
+
+          plannedResults.push({
+            sourceKey: ex.source_key,
+            sourceHash: ex.source_hash,
+            spreadsheetId: inc.spreadsheetId,
+            sheetId: inc.sheetId,
+            sheetName: inc.sheetName,
+            rowNumber: inc.rowNumber,
+            syncStatus: ex.sync_status,
+            syncAction: match.action,
+            hasBookingLink: Boolean(ex.booking_id),
+            updatedAt: match.action === 'moved_unchanged' ? nowIso : (ex.updated_at || nowIso),
+            lastSyncedAt: nowIso
+          });
+        } else if (match.action === 'updated_to_review') {
+          const ex = match.existing;
+          toUpdateReview.push({
+            source_key: ex.source_key,
+            spreadsheet_id: inc.spreadsheetId,
+            sheet_id: inc.sheetId,
+            sheet_name: inc.sheetName,
+            row_number: inc.rowNumber,
+            source_hash: inc.sourceHash,
+            sync_status: 'review',
+            error_message: null,
+            source_data: inc.columns,
             updated_at: nowIso,
             last_synced_at: nowIso
           });
+
+          plannedResults.push({
+            sourceKey: ex.source_key,
+            sourceHash: inc.sourceHash,
+            spreadsheetId: inc.spreadsheetId,
+            sheetId: inc.sheetId,
+            sheetName: inc.sheetName,
+            rowNumber: inc.rowNumber,
+            syncStatus: 'review',
+            syncAction: 'updated_to_review',
+            hasBookingLink: Boolean(ex.booking_id),
+            updatedAt: nowIso,
+            lastSyncedAt: nowIso
+          });
         } else {
-          unchangedStationaryKeys.push(rec.source_key);
+          const newSourceKey = await generateUniqueSourceKey(
+            inc.spreadsheetId,
+            inc.sheetId,
+            inc.rowNumber,
+            inc.sourceHash,
+            usedSourceKeys
+          );
+
+          toInsertNew.push({
+            spreadsheet_id: inc.spreadsheetId,
+            sheet_id: inc.sheetId,
+            sheet_name: inc.sheetName,
+            row_number: inc.rowNumber,
+            source_key: newSourceKey,
+            source_hash: inc.sourceHash,
+            sync_status: 'review',
+            error_message: match.reviewReason || null,
+            source_data: inc.columns,
+            updated_at: nowIso,
+            last_synced_at: nowIso
+          });
+
+          plannedResults.push({
+            sourceKey: newSourceKey,
+            sourceHash: inc.sourceHash,
+            spreadsheetId: inc.spreadsheetId,
+            sheetId: inc.sheetId,
+            sheetName: inc.sheetName,
+            rowNumber: inc.rowNumber,
+            syncStatus: 'review',
+            syncAction: match.action,
+            hasBookingLink: false,
+            updatedAt: nowIso,
+            lastSyncedAt: nowIso
+          });
         }
-
-        // Conserva sync_status, booking_id y error_message sin cambios
-        plannedResults.push({
-          sourceKey: rec.source_key,
-          sourceHash: rec.source_hash,
-          spreadsheetId: rec.spreadsheet_id,
-          sheetId: rec.sheet_id,
-          sheetName: rec.sheet_name,
-          rowNumber: rec.row_number,
-          syncStatus: existing.sync_status,
-          syncAction: 'unchanged',
-          hasBookingLink: Boolean(existing.booking_id),
-          updatedAt: moved ? nowIso : (existing.updated_at || nowIso),
-          lastSyncedAt: nowIso
-        });
-      } else {
-        // Contenido modificado: vuelve a 'review' sin tocar booking_id ni bookings
-        toUpdateReview.push({
-          source_key: rec.source_key,
-          spreadsheet_id: rec.spreadsheet_id,
-          sheet_id: rec.sheet_id,
-          sheet_name: rec.sheet_name,
-          row_number: rec.row_number,
-          source_hash: rec.source_hash,
-          sync_status: 'review',
-          error_message: null,
-          source_data: rec.source_data,
-          updated_at: nowIso,
-          last_synced_at: nowIso
-        });
-
-        plannedResults.push({
-          sourceKey: rec.source_key,
-          sourceHash: rec.source_hash,
-          spreadsheetId: rec.spreadsheet_id,
-          sheetId: rec.sheet_id,
-          sheetName: rec.sheet_name,
-          rowNumber: rec.row_number,
-          syncStatus: 'review',
-          syncAction: 'updated_to_review',
-          hasBookingLink: Boolean(existing.booking_id),
-          updatedAt: nowIso,
-          lastSyncedAt: nowIso
-        });
       }
     }
 
@@ -555,7 +757,9 @@ async function handleSheetsSync(request, env) {
 
     const createdCount = plannedResults.filter((r) => r.syncAction === 'created').length;
     const updatedToReviewCount = plannedResults.filter((r) => r.syncAction === 'updated_to_review').length;
+    const movedUnchangedCount = plannedResults.filter((r) => r.syncAction === 'moved_unchanged').length;
     const unchangedCount = plannedResults.filter((r) => r.syncAction === 'unchanged').length;
+    const ambiguousReviewCount = plannedResults.filter((r) => r.syncAction === 'ambiguous_review').length;
     const pendingReviewCount = plannedResults.filter((r) => r.syncStatus === 'review').length;
 
     return json({
@@ -564,11 +768,13 @@ async function handleSheetsSync(request, env) {
       persisted: !dryRun,
       summary: {
         received: rawItems.length,
-        valid: validRecords.length,
+        valid: validIncoming.length,
         invalid: invalidRecords.length,
         created: createdCount,
         updatedToReview: updatedToReviewCount,
+        movedUnchanged: movedUnchangedCount,
         unchanged: unchangedCount,
+        ambiguousReview: ambiguousReviewCount,
         pendingReview: pendingReviewCount
       },
       records: plannedResults,
@@ -774,7 +980,6 @@ async function runNightlyAutoPlan(env) {
   const settings = (await setRes.json())?.[0];
   if (!settings || !settings.auto_plan_next_day) return;
 
-  // Mañana en horario Uruguay (UTC-3)
   const tomorrowStr = new Date(Date.now() - 3 * 3600000 + 86400000).toISOString().slice(0, 10);
   const [vehRes, cliRes, dogRes, bookRes] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/route_vehicles?active=eq.true&select=*`, { headers: sbHeaders }),
