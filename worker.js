@@ -58,6 +58,39 @@ async function timingSafeEqualStr(a, b) {
   return diff === 0;
 }
 
+function buildSupabaseServiceHeaders(srvKey, extraHeaders = {}) {
+  if (!srvKey) {
+    return { ok: false, message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.' };
+  }
+  if (srvKey === SUPABASE_ANON_KEY || srvKey.startsWith('sb_publishable_')) {
+    return {
+      ok: false,
+      message: 'SUPABASE_SERVICE_ROLE_KEY contiene una clave pública (publishable); debe ser sb_secret_... o service_role.'
+    };
+  }
+  if (srvKey.startsWith('eyJ')) {
+    try {
+      const parts = srvKey.split('.');
+      if (parts.length === 3) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+        if (payload?.role && payload.role !== 'service_role') {
+          return {
+            ok: false,
+            message: `SUPABASE_SERVICE_ROLE_KEY tiene rol "${payload.role}" en lugar de "service_role".`
+          };
+        }
+      }
+    } catch {}
+  }
+
+  const authHeaders = srvKey.startsWith('sb_secret_')
+    ? { apikey: srvKey }
+    : { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
+
+  return { ok: true, headers: { ...authHeaders, ...extraHeaders } };
+}
+
 async function readJsonBodyWithLimit(request, maxBytes, allowEmpty = false) {
   const contentLengthHeader = request.headers.get('Content-Length');
   if (contentLengthHeader !== null) {
@@ -259,20 +292,10 @@ async function validateAndNormalizeSheetRecord(
   };
 }
 
-async function fetchExistingTabRecords(srvKey, tabPairs) {
+async function fetchExistingTabRecords(sbHeaders, tabPairs) {
   const existingByTab = new Map();
-  if (!srvKey || !tabPairs.length) return existingByTab;
+  if (!sbHeaders || !tabPairs.length) return existingByTab;
 
-  if (srvKey === SUPABASE_ANON_KEY || srvKey.startsWith('sb_publishable_')) {
-  return json({
-    ok: false,
-    message: 'SUPABASE_SERVICE_ROLE_KEY en Cloudflare tiene una clave pública (publishable/anon); debe ser sb_secret_... o service_role.'
-  }, 500);
-}
-
-const sbHeaders = srvKey.startsWith('sb_secret_')
-  ? { apikey: srvKey }
-  : { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
   for (const { spreadsheetId, sheetId } of tabPairs) {
     const tabKey = `${spreadsheetId}::${sheetId}`;
     const url = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=source_key,spreadsheet_id,sheet_id,sheet_name,row_number,source_hash,sync_status,booking_id,error_message,source_data,updated_at,last_synced_at&spreadsheet_id=eq.${encodeURIComponent(spreadsheetId)}&sheet_id=eq.${encodeURIComponent(sheetId)}&order=row_number.asc`;
@@ -436,12 +459,9 @@ async function handleSheetsSync(request, env) {
       }, 400);
     }
 
-    const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!dryRun && !srvKey) {
-      return json({
-        ok: false,
-        message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.'
-      }, 500);
+    const keyCheck = buildSupabaseServiceHeaders(env.SUPABASE_SERVICE_ROLE_KEY, { 'Content-Type': 'application/json' });
+    if (!dryRun && !keyCheck.ok) {
+      return json({ ok: false, message: keyCheck.message }, 500);
     }
 
     const tabPairsMap = new Map();
@@ -452,8 +472,8 @@ async function handleSheetsSync(request, env) {
       }
     }
 
-    const existingByTab = srvKey
-      ? await fetchExistingTabRecords(srvKey, [...tabPairsMap.values()])
+    const existingByTab = keyCheck.ok
+      ? await fetchExistingTabRecords(keyCheck.headers, [...tabPairsMap.values()])
       : new Map();
 
     const nowIso = new Date().toISOString();
@@ -695,11 +715,7 @@ async function handleSheetsSync(request, env) {
     }
 
     if (!dryRun) {
-      const sbHeaders = {
-        apikey: srvKey,
-        Authorization: `Bearer ${srvKey}`,
-        'Content-Type': 'application/json'
-      };
+      const sbHeaders = keyCheck.headers;
 
       if (toInsertNew.length > 0) {
         const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/sheet_sync_records?on_conflict=source_key`, {
@@ -855,7 +871,6 @@ function parseDateRangeColD(rawD, refDate) {
     return { ok: false, reason: 'Fecha de entrada inválida en columna D.' };
   }
 
-  // Verificar coherencia básica con la columna A para evitar errores de tipeo (ej. 17/2 en diciembre)
   if (!m[3]) {
     const inMs = Date.UTC(inY, inM - 1, inD);
     const refMs = Date.UTC(refDate.year, refDate.month - 1, refDate.day);
@@ -1024,7 +1039,6 @@ function matchDogsAndClient(petNames, ownerHint, clientsById, dogsList) {
     perPetCandidates.push({ petRaw, candidates });
   }
 
-  // Intersección de client_id común entre todos los perros de la fila
   let commonClientIds = [...new Set(perPetCandidates[0].candidates.map((d) => d.client_id))];
   for (let i = 1; i < perPetCandidates.length; i++) {
     const setI = new Set(perPetCandidates[i].candidates.map((d) => d.client_id));
@@ -1108,12 +1122,12 @@ async function handleSheetsImportSimulation(request, env) {
       }, 403);
     }
 
-    const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!srvKey) {
-      return json({ ok: false, message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.' }, 500);
+    const keyCheck = buildSupabaseServiceHeaders(env.SUPABASE_SERVICE_ROLE_KEY);
+    if (!keyCheck.ok) {
+      return json({ ok: false, message: keyCheck.message }, 500);
     }
+    const sbHeaders = keyCheck.headers;
 
-    const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
     const filterSpreadsheet = String(body.spreadsheetId ?? '').trim();
     const filterSheetId = body.sheetId !== undefined && body.sheetId !== null ? String(body.sheetId).trim() : '';
 
@@ -1208,7 +1222,6 @@ async function handleSheetsImportSimulation(request, env) {
         existingBookingId: rec.booking_id || null
       };
 
-      // Si ya tiene booking_id vinculado y está cancelada, nunca modificar
       if (rec.booking_id) {
         const linked = bookingsById.get(rec.booking_id);
         if (!linked) {
@@ -1302,7 +1315,6 @@ async function handleSheetsImportSimulation(request, env) {
       const dogIds = matchRes.dogs.map((d) => d.id);
       const clientId = matchRes.client.id;
 
-      // Detectar vínculo existente o reservas existentes para evitar duplicados
       let targetBooking = rec.booking_id ? bookingsById.get(rec.booking_id) : null;
       let simulationAction = 'would_create_booking';
 
@@ -1337,7 +1349,6 @@ async function handleSheetsImportSimulation(request, env) {
         }
       }
 
-      // Respetar pagos ya registrados previamente en la web
       const webHasPayment = targetBooking && (Number(targetBooking.amount_paid || 0) > 0 || targetBooking.payment_status !== 'Pendiente');
       const finalPaid = webHasPayment ? Number(targetBooking.amount_paid || 0) : sheetPaid;
       const finalBalance = Math.max(0, Math.round((totalRes.value - finalPaid) * 100) / 100);
