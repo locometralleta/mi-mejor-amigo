@@ -1,4 +1,4 @@
-// worker.js — Sirve index.html, atiende /api/routes y /api/sheets/sync en Cloudflare Workers
+// worker.js — Sirve index.html, atiende /api/routes, /api/sheets/sync y /api/sheets/import (simulación)
 const SUPABASE_URL = 'https://ojxsppywgbirstpwdefz.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_z0EHtO86RiadwUKdZTb7ZQ_-SFSE8hD';
 const HEIGIT_BASE = 'https://api.heigit.org';
@@ -7,6 +7,7 @@ const MAX_SHEETS_BODY_BYTES = 256 * 1024; // 256 KB máx. durante la recepción
 const MAX_SHEETS_RECORDS_PER_BATCH = 500;
 const EXISTING_LOOKUP_CHUNK_SIZE = 100;
 const SHEET_COL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
+const SHEET_IMPORT_SIMULATION_ONLY = true; // Etapa 1 de importación: solo simulación
 
 const toSec = (hhmm = '09:00') => {
   const [h, m] = String(hhmm).split(':').map(Number);
@@ -57,7 +58,7 @@ async function timingSafeEqualStr(a, b) {
   return diff === 0;
 }
 
-async function readJsonBodyWithLimit(request, maxBytes) {
+async function readJsonBodyWithLimit(request, maxBytes, allowEmpty = false) {
   const contentLengthHeader = request.headers.get('Content-Length');
   if (contentLengthHeader !== null) {
     const declaredLen = Number(contentLengthHeader);
@@ -67,6 +68,7 @@ async function readJsonBodyWithLimit(request, maxBytes) {
   }
 
   if (!request.body) {
+    if (allowEmpty) return { ok: true, body: {} };
     return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
   }
 
@@ -92,6 +94,7 @@ async function readJsonBodyWithLimit(request, maxBytes) {
   }
 
   if (totalBytes === 0) {
+    if (allowEmpty) return { ok: true, body: {} };
     return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
   }
 
@@ -110,6 +113,7 @@ async function readJsonBodyWithLimit(request, maxBytes) {
   }
 
   if (!rawText.trim()) {
+    if (allowEmpty) return { ok: true, body: {} };
     return { ok: false, httpStatus: 400, message: 'El cuerpo de la solicitud está vacío.' };
   }
 
@@ -156,6 +160,15 @@ function normalizeColumnsForHash(columns) {
 
 function normalizeTextLower(val) {
   return String(val ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function normalizeFoldLower(val) {
+  return String(val ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 }
 
 function extractOwnerCore(colB) {
@@ -785,6 +798,536 @@ async function handleSheetsSync(request, env) {
   }
 }
 
+/* ============================================================
+   SIMULACIÓN DE IMPORTACIÓN AUTOMÁTICA (SOLO LECTURA)
+============================================================ */
+function isValidCalendarDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+function toIsoDate(year, month, day) {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseReferenceDateColA(rawA) {
+  const s = String(rawA ?? '').trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    const day = Number(m[1]), month = Number(m[2]), year = Number(m[3]);
+    if (isValidCalendarDate(year, month, day)) return { year, month, day, iso: toIsoDate(year, month, day) };
+  }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+    if (isValidCalendarDate(year, month, day)) return { year, month, day, iso: toIsoDate(year, month, day) };
+  }
+  return null;
+}
+
+function parseDateRangeColD(rawD, refDate) {
+  const s = String(rawD ?? '').trim();
+  if (!s) return { ok: false, reason: 'Falta rango de fechas en columna D.' };
+  if (/\b(o|aprox|ver|\?)\b/i.test(s)) {
+    return { ok: false, reason: 'Rango de fechas ambiguo en columna D.' };
+  }
+
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:al|a|-|hasta)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/i);
+  if (!m) return { ok: false, reason: 'Formato de fechas no reconocido en columna D.' };
+
+  const inD = Number(m[1]), inM = Number(m[2]);
+  const outD = Number(m[4]), outM = Number(m[5]);
+
+  let inY = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : refDate.year;
+  if (!isValidCalendarDate(inY, inM, inD)) {
+    return { ok: false, reason: 'Fecha de entrada inválida en columna D.' };
+  }
+
+  // Verificar coherencia básica con la columna A para evitar errores de tipeo (ej. 17/2 en diciembre)
+  if (!m[3]) {
+    const inMs = Date.UTC(inY, inM - 1, inD);
+    const refMs = Date.UTC(refDate.year, refDate.month - 1, refDate.day);
+    const diffDays = Math.abs(inMs - refMs) / 86400000;
+    if (diffDays > 45) {
+      return { ok: false, reason: 'La fecha de entrada (D) no coincide con la fecha de referencia (A).' };
+    }
+  }
+
+  let outY = m[6] ? (m[6].length === 2 ? 2000 + Number(m[6]) : Number(m[6])) : inY;
+  if (!m[6] && outM < inM) {
+    outY = inY + 1;
+  }
+  if (!isValidCalendarDate(outY, outM, outD)) {
+    return { ok: false, reason: 'Fecha de salida inválida en columna D.' };
+  }
+
+  const checkInDate = toIsoDate(inY, inM, inD);
+  const checkOutDate = toIsoDate(outY, outM, outD);
+  if (checkOutDate < checkInDate) {
+    return { ok: false, reason: 'La fecha de salida es anterior a la de entrada.' };
+  }
+
+  return { ok: true, checkInDate, checkOutDate };
+}
+
+function parseDaysColE(rawE) {
+  const s = String(rawE ?? '').trim();
+  if (!s) return { ok: false, reason: 'Falta cantidad de días en columna E.' };
+  if (/\b(o|aprox|\?)\b|[\/\-]/i.test(s)) {
+    return { ok: false, reason: 'Cantidad de días ambigua en columna E.' };
+  }
+  const m = s.match(/^(\d+)\s*(?:d[ií]as?)?$/i);
+  if (!m) return { ok: false, reason: 'Cantidad de días no reconocida en columna E.' };
+  const days = Number(m[1]);
+  if (!Number.isInteger(days) || days < 1) {
+    return { ok: false, reason: 'Cantidad de días inválida en columna E.' };
+  }
+  return { ok: true, days };
+}
+
+function parseMoneyStrict(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return { present: false, ok: true, value: 0 };
+  const cleaned = s.replace(/\$/g, '').replace(/\s+/g, '');
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(cleaned)) {
+    return { present: true, ok: false, reason: 'Importe con formato inválido.' };
+  }
+  const num = Number(cleaned.replace(',', '.'));
+  if (!Number.isFinite(num) || num < 0) {
+    return { present: true, ok: false, reason: 'Importe numérico inválido.' };
+  }
+  return { present: true, ok: true, value: num };
+}
+
+function parsePetNamesColC(rawC) {
+  const s = String(rawC ?? '').trim();
+  if (!s) return [];
+  return s
+    .split(/,|\s+y\s+|\s*&\s*|\//i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function parseTransferFromColBAndF(colB, colF, colG) {
+  const bNorm = normalizeFoldLower(colB);
+  const fParsed = parseMoneyStrict(colF);
+  if (!fParsed.ok) return { ok: false, reason: 'Importe de locomoción (F) inválido.' };
+
+  const fCost = fParsed.present ? fParsed.value : 0;
+  const hasPickupCue = /\b(ir\s+a\s+buscar\w*|buscar\w*)\b/i.test(bNorm);
+  const hasBringCue = /\b(lo\s+trae\w*|la\s+trae\w*|los\s+trae\w*|las\s+trae\w*|trae\w*)\b/i.test(bNorm);
+
+  let timeStr = '09:00';
+  let winMin = '09:00';
+  let winMax = '09:00';
+
+  const rangeMatch = bNorm.match(/(\d{1,2})(?::(\d{2}))?\s*(?:a|y|-)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|hs)?/);
+  if (rangeMatch) {
+    let h1 = Number(rangeMatch[1]), m1 = Number(rangeMatch[2] || 0);
+    let h2 = Number(rangeMatch[3]), m2 = Number(rangeMatch[4] || 0);
+    const mer = rangeMatch[5];
+    if (mer === 'pm' && h1 < 12) h1 += 12;
+    if (mer === 'pm' && h2 < 12) h2 += 12;
+    if (h1 >= 0 && h1 <= 23 && h2 >= 0 && h2 <= 23) {
+      winMin = `${String(h1).padStart(2, '0')}:${String(m1).padStart(2, '0')}`;
+      winMax = `${String(h2).padStart(2, '0')}:${String(m2).padStart(2, '0')}`;
+      timeStr = winMin;
+    }
+  } else {
+    const singleMatch = bNorm.match(/(\d{1,2})(?::|y)(\d{2})?\s*(am|pm|hs)?|\b(\d{1,2})\s*(am|pm|hs)\b/);
+    if (singleMatch) {
+      let h = Number(singleMatch[1] ?? singleMatch[4]);
+      const min = Number(singleMatch[2] || 0);
+      const mer = singleMatch[3] ?? singleMatch[5];
+      if (mer === 'pm' && h < 12) h += 12;
+      if (mer === 'am' && h === 12) h = 0;
+      if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+        timeStr = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+        winMin = timeStr;
+        winMax = timeStr;
+      }
+    } else if (/\bde\s+tarde\b/.test(bNorm)) {
+      timeStr = '16:00'; winMin = '15:00'; winMax = '19:00';
+    }
+  }
+
+  if (fCost > 0 && !hasPickupCue && !hasBringCue) {
+    return { ok: false, reason: 'Tiene costo de locomoción (F), pero no queda claro si es ida o vuelta.' };
+  }
+
+  const addr = String(colG ?? '').trim();
+  const needsPickup = hasPickupCue;
+  const needsDropoff = hasBringCue && fCost > 0;
+
+  return {
+    ok: true,
+    checkInTime: timeStr,
+    checkOutTime: timeStr,
+    transfer: {
+      needsPickup,
+      pickupCost: needsPickup ? fCost : 0,
+      pickupAddress: needsPickup ? addr : '',
+      pickupTime: needsPickup ? timeStr : '',
+      pickupWindowMin: needsPickup ? winMin : '',
+      pickupWindowMax: needsPickup ? winMax : '',
+      pickupStatus: 'Pendiente',
+      needsDropoff,
+      dropoffCost: needsDropoff ? fCost : 0,
+      dropoffAddress: needsDropoff ? addr : '',
+      dropoffTime: needsDropoff ? '18:00' : '',
+      dropoffWindowMin: needsDropoff ? '17:30' : '',
+      dropoffWindowMax: needsDropoff ? '19:00' : '',
+      dropoffStatus: 'Pendiente'
+    },
+    transferTotal: fCost
+  };
+}
+
+function matchDogsAndClient(petNames, ownerHint, clientsById, dogsList) {
+  const ownerNorm = normalizeFoldLower(ownerHint);
+  if (!ownerNorm) {
+    return { ok: false, reason: 'Falta nombre del propietario en columna B.' };
+  }
+  if (!petNames.length) {
+    return { ok: false, reason: 'Falta nombre de mascota en columna C.' };
+  }
+
+  const matchesClientName = (clientName) => {
+    const cn = normalizeFoldLower(clientName);
+    if (!cn) return false;
+    return cn === ownerNorm || cn.startsWith(ownerNorm + ' ');
+  };
+
+  const perPetCandidates = [];
+  for (const petRaw of petNames) {
+    const petNorm = normalizeFoldLower(petRaw);
+    const candidates = dogsList.filter((d) => {
+      if (normalizeFoldLower(d.name) !== petNorm) return false;
+      const cli = clientsById.get(d.client_id);
+      return cli && matchesClientName(cli.name);
+    });
+    if (candidates.length === 0) {
+      return { ok: false, reason: `No se encontró el perro "${petRaw}" para el propietario "${ownerHint}".` };
+    }
+    perPetCandidates.push({ petRaw, candidates });
+  }
+
+  // Intersección de client_id común entre todos los perros de la fila
+  let commonClientIds = [...new Set(perPetCandidates[0].candidates.map((d) => d.client_id))];
+  for (let i = 1; i < perPetCandidates.length; i++) {
+    const setI = new Set(perPetCandidates[i].candidates.map((d) => d.client_id));
+    commonClientIds = commonClientIds.filter((cid) => setI.has(cid));
+  }
+
+  if (commonClientIds.length === 0) {
+    return { ok: false, reason: 'Los perros indicados no pertenecen al mismo propietario registrado.' };
+  }
+  if (commonClientIds.length > 1) {
+    return { ok: false, reason: `Múltiples propietarios coinciden con "${ownerHint}" y esas mascotas.` };
+  }
+
+  const matchedClientId = commonClientIds[0];
+  const matchedClient = clientsById.get(matchedClientId);
+  const matchedDogs = [];
+  for (const item of perPetCandidates) {
+    const forClient = item.candidates.filter((d) => d.client_id === matchedClientId);
+    if (forClient.length !== 1) {
+      return { ok: false, reason: `Coincidencia múltiple o ambigua para el perro "${item.petRaw}".` };
+    }
+    matchedDogs.push(forClient[0]);
+  }
+
+  return { ok: true, client: matchedClient, dogs: matchedDogs };
+}
+
+function datesOverlap(inA, outA, inB, outB) {
+  return inA <= outB && outA >= inB;
+}
+
+function sameDogSet(idsA, idsB) {
+  const a = [...new Set(idsA || [])].sort();
+  const b = [...new Set(idsB || [])].sort();
+  return a.length === b.length && a.every((v, idx) => v === b[idx]);
+}
+
+async function authorizeImportRequest(request, env) {
+  const sheetSecretHeader = (request.headers.get('X-Sheets-Secret') || '').trim();
+  if (sheetSecretHeader && env.SHEETS_SYNC_SECRET) {
+    const okSecret = await timingSafeEqualStr(sheetSecretHeader, env.SHEETS_SYNC_SECRET);
+    if (okSecret) return { ok: true };
+  }
+
+  const authHeader = request.headers.get('authorization') || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (token) {
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` }
+    });
+    if (userRes.ok) return { ok: true };
+  }
+
+  return { ok: false };
+}
+
+async function handleSheetsImportSimulation(request, env) {
+  try {
+    const auth = await authorizeImportRequest(request, env);
+    if (!auth.ok) {
+      return json({ ok: false, message: 'No autorizado.' }, 401);
+    }
+
+    const readResult = await readJsonBodyWithLimit(request, MAX_SHEETS_BODY_BYTES, true);
+    if (!readResult.ok) {
+      return json({ ok: false, message: readResult.message }, readResult.httpStatus);
+    }
+
+    const body = readResult.body || {};
+    if (typeof body !== 'object' || Array.isArray(body)) {
+      return json({ ok: false, message: 'El JSON raíz debe ser un objeto.' }, 400);
+    }
+
+    if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') {
+      return json({ ok: false, message: 'El campo dryRun debe ser un booleano real (true o false).' }, 400);
+    }
+    if (SHEET_IMPORT_SIMULATION_ONLY && body.dryRun === false) {
+      return json({
+        ok: false,
+        message: 'La creación automática de reservas aún está deshabilitada. Usa modo simulación (dryRun: true).'
+      }, 403);
+    }
+
+    const srvKey = env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!srvKey) {
+      return json({ ok: false, message: 'Falta configurar SUPABASE_SERVICE_ROLE_KEY en Cloudflare.' }, 500);
+    }
+
+    const sbHeaders = { apikey: srvKey, Authorization: `Bearer ${srvKey}` };
+    const filterSpreadsheet = String(body.spreadsheetId ?? '').trim();
+    const filterSheetId = body.sheetId !== undefined && body.sheetId !== null ? String(body.sheetId).trim() : '';
+
+    let syncQuery = `${SUPABASE_URL}/rest/v1/sheet_sync_records?select=id,spreadsheet_id,sheet_id,sheet_name,row_number,source_key,source_hash,booking_id,sync_status,error_message,source_data&sync_status=eq.review&order=row_number.asc`;
+    if (filterSpreadsheet) syncQuery += `&spreadsheet_id=eq.${encodeURIComponent(filterSpreadsheet)}`;
+    if (filterSheetId) syncQuery += `&sheet_id=eq.${encodeURIComponent(filterSheetId)}`;
+
+    const [syncRes, cliRes, dogRes, bookRes] = await Promise.all([
+      fetch(syncQuery, { headers: sbHeaders }),
+      fetch(`${SUPABASE_URL}/rest/v1/clients?select=id,name,phone,address`, { headers: sbHeaders }),
+      fetch(`${SUPABASE_URL}/rest/v1/dogs?select=id,client_id,name`, { headers: sbHeaders }),
+      fetch(`${SUPABASE_URL}/rest/v1/bookings?select=id,client_id,dog_ids,check_in_date,check_out_date,days,daily_rate,stay_total,transfer_total,final_total,payment_status,amount_paid,payment_date,payment_method,balance_due,status`, { headers: sbHeaders })
+    ]);
+
+    if (!syncRes.ok || !cliRes.ok || !dogRes.ok || !bookRes.ok) {
+      return json({ ok: false, message: 'Error leyendo tablas desde Supabase.' }, 502);
+    }
+
+    const [reviewRecords, clientsList, dogsList, bookingsList] = await Promise.all([
+      syncRes.json(),
+      cliRes.json(),
+      dogRes.json(),
+      bookRes.json()
+    ]);
+
+    const clientsById = new Map(clientsList.map((c) => [c.id, c]));
+    const bookingsById = new Map(bookingsList.map((b) => [b.id, b]));
+    const results = [];
+
+    for (const rec of reviewRecords) {
+      const cols = normalizeSheetColumns(rec.source_data) || {};
+      const baseInfo = {
+        sourceKey: rec.source_key,
+        sheetName: rec.sheet_name,
+        rowNumber: rec.row_number,
+        existingBookingId: rec.booking_id || null
+      };
+
+      // Si ya tiene booking_id vinculado y está cancelada, nunca modificar
+      if (rec.booking_id) {
+        const linked = bookingsById.get(rec.booking_id);
+        if (!linked) {
+          results.push({ ...baseInfo, simulationAction: 'needs_review', reason: 'El booking_id vinculado ya no existe en bookings.' });
+          continue;
+        }
+        if (linked.status === 'Cancelado') {
+          results.push({ ...baseInfo, simulationAction: 'skip_cancelled', reason: 'Reserva vinculada Cancelada; no se modifica.' });
+          continue;
+        }
+      }
+
+      const refDate = parseReferenceDateColA(cols.A);
+      if (!refDate) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: 'Fecha de referencia (A) ausente o inválida.' });
+        continue;
+      }
+
+      const rangeRes = parseDateRangeColD(cols.D, refDate);
+      if (!rangeRes.ok) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: rangeRes.reason });
+        continue;
+      }
+
+      const daysRes = parseDaysColE(cols.E);
+      if (!daysRes.ok) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: daysRes.reason });
+        continue;
+      }
+
+      const transferRes = parseTransferFromColBAndF(cols.B, cols.F, cols.G);
+      if (!transferRes.ok) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: transferRes.reason });
+        continue;
+      }
+
+      const bathRes = parseMoneyStrict(cols.I);
+      const rateRes = parseMoneyStrict(cols.J);
+      const depositRes = parseMoneyStrict(cols.H);
+      const remRes = parseMoneyStrict(cols.K);
+      const totalRes = parseMoneyStrict(cols.L);
+
+      if (!bathRes.ok || !rateRes.ok || !depositRes.ok || !remRes.ok || !totalRes.ok || !totalRes.present || !rateRes.present) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: 'Faltan tarifas/totales (J o L) o tienen formato inválido.' });
+        continue;
+      }
+
+      const ownerHint = extractOwnerCore(cols.B);
+      const petNames = parsePetNamesColC(cols.C);
+      const matchRes = matchDogsAndClient(petNames, ownerHint, clientsById, dogsList);
+      if (!matchRes.ok) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: matchRes.reason });
+        continue;
+      }
+
+      const dogsCount = matchRes.dogs.length;
+      const days = daysRes.days;
+      const bathCost = bathRes.value;
+      const expectedStay = totalRes.value - transferRes.transferTotal - bathCost;
+      if (expectedStay < 0) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: 'Total (L) menor que locomoción (F) + baño (I).' });
+        continue;
+      }
+
+      let dailyRatePerDog = null;
+      if (dogsCount === 1 && Math.abs(days * rateRes.value - expectedStay) < 0.01) {
+        dailyRatePerDog = rateRes.value;
+      } else if (dogsCount > 1 && Math.abs(days * rateRes.value - expectedStay) < 0.01) {
+        dailyRatePerDog = Math.round((rateRes.value / dogsCount) * 100) / 100;
+      } else if (dogsCount > 1 && Math.abs(days * dogsCount * rateRes.value - expectedStay) < 0.01) {
+        dailyRatePerDog = rateRes.value;
+      } else {
+        results.push({
+          ...baseInfo,
+          simulationAction: 'needs_review',
+          reason: 'El total (L) no coincide exactamente con días × tarifa (J) + locomoción (F) + baño (I).'
+        });
+        continue;
+      }
+
+      const depositVal = depositRes.present ? depositRes.value : 0;
+      if (depositRes.present && remRes.present && Math.abs(depositVal + remRes.value - totalRes.value) >= 0.01) {
+        results.push({ ...baseInfo, simulationAction: 'needs_review', reason: 'Seño (H) + Falta (K) no coincide con el Total (L).' });
+        continue;
+      }
+
+      let sheetPaid = 0;
+      if (depositVal > 0) sheetPaid = Math.min(totalRes.value, depositVal);
+      else if (remRes.present && remRes.value <= totalRes.value) sheetPaid = totalRes.value - remRes.value;
+
+      const dogIds = matchRes.dogs.map((d) => d.id);
+      const clientId = matchRes.client.id;
+
+      // Detectar vínculo existente o reservas existentes para evitar duplicados
+      let targetBooking = rec.booking_id ? bookingsById.get(rec.booking_id) : null;
+      let simulationAction = 'would_create_booking';
+
+      if (targetBooking) {
+        simulationAction = 'would_update_existing';
+      } else {
+        const overlapping = bookingsList.filter(
+          (b) =>
+            b.client_id === clientId &&
+            (b.dog_ids || []).some((did) => dogIds.includes(did)) &&
+            datesOverlap(b.check_in_date, b.check_out_date, rangeRes.checkInDate, rangeRes.checkOutDate)
+        );
+
+        const exactActive = overlapping.filter(
+          (b) =>
+            b.status !== 'Cancelado' &&
+            b.check_in_date === rangeRes.checkInDate &&
+            b.check_out_date === rangeRes.checkOutDate &&
+            sameDogSet(b.dog_ids, dogIds)
+        );
+
+        if (exactActive.length === 1 && overlapping.length === 1) {
+          targetBooking = exactActive[0];
+          simulationAction = 'would_link_existing';
+        } else if (overlapping.length > 0) {
+          results.push({
+            ...baseInfo,
+            simulationAction: 'needs_review',
+            reason: 'Existe una reserva cancelada o superpuesta en esas fechas para estas mascotas.'
+          });
+          continue;
+        }
+      }
+
+      // Respetar pagos ya registrados previamente en la web
+      const webHasPayment = targetBooking && (Number(targetBooking.amount_paid || 0) > 0 || targetBooking.payment_status !== 'Pendiente');
+      const finalPaid = webHasPayment ? Number(targetBooking.amount_paid || 0) : sheetPaid;
+      const finalBalance = Math.max(0, Math.round((totalRes.value - finalPaid) * 100) / 100);
+      const finalPayStatus = webHasPayment
+        ? targetBooking.payment_status
+        : (finalBalance === 0 && totalRes.value > 0 ? 'Pagado' : (finalPaid > 0 ? 'Pago parcial' : 'Pendiente'));
+
+      results.push({
+        ...baseInfo,
+        simulationAction,
+        matchedClientId: clientId,
+        matchedDogIds: dogIds,
+        targetBookingId: targetBooking?.id || null,
+        preservedWebPayment: Boolean(webHasPayment),
+        previewBooking: {
+          checkInDate: rangeRes.checkInDate,
+          checkInTime: transferRes.checkInTime,
+          checkOutDate: rangeRes.checkOutDate,
+          checkOutTime: transferRes.checkOutTime,
+          days,
+          dailyRatePerDog,
+          stayTotal: expectedStay,
+          transferTotal: transferRes.transferTotal,
+          bathCost,
+          finalTotal: totalRes.value,
+          amountPaid: finalPaid,
+          balanceDue: finalBalance,
+          paymentStatus: finalPayStatus,
+          needsPickup: transferRes.transfer.needsPickup,
+          needsDropoff: transferRes.transfer.needsDropoff
+        }
+      });
+    }
+
+    const summary = {
+      totalReviewRecords: reviewRecords.length,
+      wouldCreateBooking: results.filter((r) => r.simulationAction === 'would_create_booking').length,
+      wouldLinkExisting: results.filter((r) => r.simulationAction === 'would_link_existing').length,
+      wouldUpdateExisting: results.filter((r) => r.simulationAction === 'would_update_existing').length,
+      skippedCancelled: results.filter((r) => r.simulationAction === 'skip_cancelled').length,
+      needsReview: results.filter((r) => r.simulationAction === 'needs_review').length
+    };
+
+    return json({
+      ok: true,
+      simulationOnly: true,
+      persisted: false,
+      summary,
+      results
+    });
+  } catch (err) {
+    return json({ ok: false, message: err.message || 'Error en simulación de importación.' }, 500);
+  }
+}
+
 async function handleRoutesApi(request, env) {
   try {
     const authHeader = request.headers.get('authorization') || '';
@@ -1044,14 +1587,6 @@ async function runNightlyAutoPlan(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/diagnostico') {
-  return json({
-    ok: true,
-    supabaseConfigurado: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
-    sheetsConfigurado: Boolean(env.SHEETS_SYNC_SECRET),
-    heigitConfigurado: Boolean(env.HEIGIT_API_KEY)
-  });
-}
     if (url.pathname === '/api/routes' && request.method === 'POST') {
       return handleRoutesApi(request, env);
     }
@@ -1060,6 +1595,12 @@ export default {
         return json({ ok: false, message: 'Método no permitido. Usa POST.' }, 405);
       }
       return handleSheetsSync(request, env);
+    }
+    if (url.pathname === '/api/sheets/import') {
+      if (request.method !== 'POST') {
+        return json({ ok: false, message: 'Método no permitido. Usa POST.' }, 405);
+      }
+      return handleSheetsImportSimulation(request, env);
     }
     return env.ASSETS.fetch(request);
   },
